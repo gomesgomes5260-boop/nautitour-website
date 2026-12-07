@@ -82,7 +82,9 @@ export async function triggerSellerPayout(
       p_booking_id: b.id,
       p_seller_id: seller.id,
       p_amount_cents: amountCents,
-      p_pix_key: seller.pix_key ?? undefined,
+      // O arg não tem default no SQL, então o tipo gerado exige string, mas
+      // o RPC aceita NULL explícito (coluna pix_key é nullable).
+      p_pix_key: (seller.pix_key ?? null) as unknown as string,
     });
     if (claimErr) {
       console.error('[seller-payout] claim error', claimErr);

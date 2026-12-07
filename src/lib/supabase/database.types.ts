@@ -21,6 +21,7 @@ export type Database = {
           role: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -44,6 +45,7 @@ export type Database = {
           slug: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -66,7 +68,7 @@ export type Database = {
         Row: {
           author_id: string | null
           category_id: string | null
-          content: Json
+          content: NonNullable<Json>
           cover_image_alt: string | null
           cover_image_url: string | null
           created_at: string
@@ -81,10 +83,11 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           author_id?: string | null
           category_id?: string | null
-          content?: Json
+          content?: NonNullable<Json>
           cover_image_alt?: string | null
           cover_image_url?: string | null
           created_at?: string
@@ -102,7 +105,7 @@ export type Database = {
         Update: {
           author_id?: string | null
           category_id?: string | null
-          content?: Json
+          content?: NonNullable<Json>
           cover_image_alt?: string | null
           cover_image_url?: string | null
           created_at?: string
@@ -136,6 +139,7 @@ export type Database = {
           kind: string
           payload: Json | null
         }
+        ComputedFields: never
         Insert: {
           actor_user_id?: string | null
           booking_id: string
@@ -172,6 +176,7 @@ export type Database = {
           id: string
           is_child: boolean
         }
+        ComputedFields: never
         Insert: {
           birth_date?: string | null
           booking_id: string
@@ -207,9 +212,11 @@ export type Database = {
           checked_in_at: string | null
           checked_in_by: string | null
           confirmation_email_sent_at: string | null
+          coupon_code: string | null
           created_at: string
           currency: string
           customer_id: string
+          discount_cents: number
           expires_at: string | null
           id: string
           manual_payment_method: string | null
@@ -228,15 +235,18 @@ export type Database = {
           tour_schedule_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount_paid_cents?: number
           booking_code?: string
           checked_in_at?: string | null
           checked_in_by?: string | null
           confirmation_email_sent_at?: string | null
+          coupon_code?: string | null
           created_at?: string
           currency?: string
           customer_id: string
+          discount_cents?: number
           expires_at?: string | null
           id?: string
           manual_payment_method?: string | null
@@ -261,9 +271,11 @@ export type Database = {
           checked_in_at?: string | null
           checked_in_by?: string | null
           confirmation_email_sent_at?: string | null
+          coupon_code?: string | null
           created_at?: string
           currency?: string
           customer_id?: string
+          discount_cents?: number
           expires_at?: string | null
           id?: string
           manual_payment_method?: string | null
@@ -330,6 +342,7 @@ export type Database = {
           unsubscribe_token: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           auth_user_id?: string | null
           cpf?: string | null
@@ -364,6 +377,70 @@ export type Database = {
         }
         Relationships: []
       }
+      discount_coupons: {
+        Row: {
+          ativo: boolean
+          code: string
+          created_at: string
+          created_by: string | null
+          descricao: string | null
+          id: string
+          max_usos: number | null
+          min_inteiras: number
+          min_pax: number
+          nth: number | null
+          nth_repete: boolean
+          percent: number | null
+          tipo: Database["public"]["Enums"]["coupon_tipo"]
+          updated_at: string
+          usos: number
+          valido_ate: string | null
+          valido_de: string | null
+          valor_cents: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          code: string
+          created_at?: string
+          created_by?: string | null
+          descricao?: string | null
+          id?: string
+          max_usos?: number | null
+          min_inteiras?: number
+          min_pax?: number
+          nth?: number | null
+          nth_repete?: boolean
+          percent?: number | null
+          tipo: Database["public"]["Enums"]["coupon_tipo"]
+          updated_at?: string
+          usos?: number
+          valido_ate?: string | null
+          valido_de?: string | null
+          valor_cents?: number | null
+        }
+        Update: {
+          ativo?: boolean
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          descricao?: string | null
+          id?: string
+          max_usos?: number | null
+          min_inteiras?: number
+          min_pax?: number
+          nth?: number | null
+          nth_repete?: boolean
+          percent?: number | null
+          tipo?: Database["public"]["Enums"]["coupon_tipo"]
+          updated_at?: string
+          usos?: number
+          valido_ate?: string | null
+          valido_de?: string | null
+          valor_cents?: number | null
+        }
+        Relationships: []
+      }
       embarkation_piers: {
         Row: {
           active: boolean | null
@@ -378,6 +455,7 @@ export type Database = {
           slug: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           active?: boolean | null
           address?: string | null
@@ -406,6 +484,42 @@ export type Database = {
         }
         Relationships: []
       }
+      inquiry_events: {
+        Row: {
+          actor_email: string | null
+          created_at: string
+          from_status: string | null
+          id: string
+          inquiry_id: string
+          to_status: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_email?: string | null
+          created_at?: string
+          from_status?: string | null
+          id?: string
+          inquiry_id: string
+          to_status: string
+        }
+        Update: {
+          actor_email?: string | null
+          created_at?: string
+          from_status?: string | null
+          id?: string
+          inquiry_id?: string
+          to_status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inquiry_events_inquiry_id_fkey"
+            columns: ["inquiry_id"]
+            isOneToOne: false
+            referencedRelation: "inquiry_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       inquiry_requests: {
         Row: {
           admin_notes: string | null
@@ -427,6 +541,7 @@ export type Database = {
           wa_number: string | null
           whatsapp_contacted_at: string | null
         }
+        ComputedFields: never
         Insert: {
           admin_notes?: string | null
           created_at?: string
@@ -490,30 +605,31 @@ export type Database = {
           customer_id: string
           expires_at: string
           id: string
+          recovery_email_sent_at: string | null
           source: string | null
           token: string
           used_at: string | null
-          recovery_email_sent_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           customer_id: string
           expires_at: string
           id?: string
+          recovery_email_sent_at?: string | null
           source?: string | null
           token: string
           used_at?: string | null
-          recovery_email_sent_at?: string | null
         }
         Update: {
           created_at?: string
           customer_id?: string
           expires_at?: string
           id?: string
+          recovery_email_sent_at?: string | null
           source?: string | null
           token?: string
           used_at?: string | null
-          recovery_email_sent_at?: string | null
         }
         Relationships: [
           {
@@ -539,6 +655,7 @@ export type Database = {
           status: Database["public"]["Enums"]["payment_status"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount_cents: number
           booking_id: string
@@ -581,6 +698,7 @@ export type Database = {
           key: string
           window_started_at: string
         }
+        ComputedFields: never
         Insert: {
           hits?: number
           key: string
@@ -605,6 +723,7 @@ export type Database = {
           updated_at: string
           weekday: number
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           capacity: number
@@ -637,42 +756,6 @@ export type Database = {
           },
         ]
       }
-      site_image_tags: {
-        Row: {
-          path: string
-          tag: string
-          tagged_at: string
-        }
-        Insert: {
-          path: string
-          tag: string
-          tagged_at?: string
-        }
-        Update: {
-          path?: string
-          tag?: string
-          tagged_at?: string
-        }
-        Relationships: []
-      }
-      site_image_usage: {
-        Row: {
-          last_used_at: string
-          path: string
-          times_used: number
-        }
-        Insert: {
-          last_used_at?: string
-          path: string
-          times_used?: number
-        }
-        Update: {
-          last_used_at?: string
-          path?: string
-          times_used?: number
-        }
-        Relationships: []
-      }
       seller_payouts: {
         Row: {
           amount_cents: number
@@ -689,6 +772,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount_cents: number
           booking_id: string
@@ -751,6 +835,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           agency_id?: string | null
@@ -789,6 +874,44 @@ export type Database = {
           },
         ]
       }
+      site_image_tags: {
+        Row: {
+          path: string
+          tag: string
+          tagged_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          path: string
+          tag: string
+          tagged_at?: string
+        }
+        Update: {
+          path?: string
+          tag?: string
+          tagged_at?: string
+        }
+        Relationships: []
+      }
+      site_image_usage: {
+        Row: {
+          last_used_at: string
+          path: string
+          times_used: number
+        }
+        ComputedFields: never
+        Insert: {
+          last_used_at?: string
+          path: string
+          times_used?: number
+        }
+        Update: {
+          last_used_at?: string
+          path?: string
+          times_used?: number
+        }
+        Relationships: []
+      }
       social_post_assets: {
         Row: {
           altura: number | null
@@ -802,6 +925,7 @@ export type Database = {
           storage_path: string | null
           url_publica: string | null
         }
+        ComputedFields: never
         Insert: {
           altura?: number | null
           created_at?: string
@@ -859,6 +983,7 @@ export type Database = {
           titulo: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           agendado_para?: string | null
           created_at?: string
@@ -912,6 +1037,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           conteudo_md?: string
           id?: number
@@ -939,6 +1065,7 @@ export type Database = {
           tour_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           capacity: number
           created_at?: string
@@ -990,7 +1117,7 @@ export type Database = {
           description: string | null
           duration_minutes: number | null
           gallery: string[]
-          highlights: Json
+          highlights: NonNullable<Json>
           id: string
           is_test_only: boolean
           max_capacity: number | null
@@ -999,6 +1126,7 @@ export type Database = {
           tour_type: Database["public"]["Enums"]["tour_type"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           base_price_cents?: number | null
@@ -1008,7 +1136,7 @@ export type Database = {
           description?: string | null
           duration_minutes?: number | null
           gallery?: string[]
-          highlights?: Json
+          highlights?: NonNullable<Json>
           id?: string
           is_test_only?: boolean
           max_capacity?: number | null
@@ -1026,7 +1154,7 @@ export type Database = {
           description?: string | null
           duration_minutes?: number | null
           gallery?: string[]
-          highlights?: Json
+          highlights?: NonNullable<Json>
           id?: string
           is_test_only?: boolean
           max_capacity?: number | null
@@ -1044,6 +1172,7 @@ export type Database = {
           source: string
           wa_number: string | null
         }
+        ComputedFields: never
         Insert: {
           clicked_at?: string
           id?: string
@@ -1058,41 +1187,6 @@ export type Database = {
         }
         Relationships: []
       }
-      inquiry_events: {
-        Row: {
-          actor_email: string | null
-          created_at: string
-          from_status: string | null
-          id: string
-          inquiry_id: string
-          to_status: string
-        }
-        Insert: {
-          actor_email?: string | null
-          created_at?: string
-          from_status?: string | null
-          id?: string
-          inquiry_id: string
-          to_status: string
-        }
-        Update: {
-          actor_email?: string | null
-          created_at?: string
-          from_status?: string | null
-          id?: string
-          inquiry_id?: string
-          to_status?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "inquiry_events_inquiry_id_fkey"
-            columns: ["inquiry_id"]
-            isOneToOne: false
-            referencedRelation: "inquiry_requests"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
     }
     Views: {
       admins_with_email: {
@@ -1104,6 +1198,7 @@ export type Database = {
           role: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
     }
@@ -1230,7 +1325,7 @@ export type Database = {
         Args: {
           p_amount_cents: number
           p_booking_id: string
-          p_pix_key?: string
+          p_pix_key: string
           p_seller_id: string
         }
         Returns: boolean
@@ -1259,8 +1354,32 @@ export type Database = {
         }
         Returns: boolean
       }
+      coupon_check: {
+        Args: {
+          c: Omit<
+            Database["public"]["Tables"]["discount_coupons"]["Row"],
+            Database["public"]["Tables"]["discount_coupons"]["ComputedFields"]
+          >
+          p_inteiras: number
+          p_meias: number
+        }
+        Returns: string
+      }
+      coupon_discount_cents: {
+        Args: {
+          c: Omit<
+            Database["public"]["Tables"]["discount_coupons"]["Row"],
+            Database["public"]["Tables"]["discount_coupons"]["ComputedFields"]
+          >
+          p_inteiras: number
+          p_meias: number
+          p_unit_price: number
+        }
+        Returns: number
+      }
       create_booking_pending: {
         Args: {
+          p_coupon_code?: string
           p_cpf?: string
           p_email: string
           p_full_name: string
@@ -1312,12 +1431,16 @@ export type Database = {
         Args: { p_days_ahead?: number }
         Returns: number
       }
-      expire_pending_bookings: { Args: never; Returns: number }
-      gen_booking_code: { Args: never; Returns: string }
+      expire_pending_bookings: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      gen_booking_code: { Args: Record<PropertyKey, never>; Returns: string }
       generate_future_schedules: {
         Args: { p_days_ahead?: number }
         Returns: number
       }
+      generate_seller_ref_code: { Args: { p_name: string }; Returns: string }
       get_booking_by_code: {
         Args: { p_code: string }
         Returns: {
@@ -1336,14 +1459,6 @@ export type Database = {
       }
       is_admin: { Args: { p_user_id: string }; Returns: boolean }
       is_seller: { Args: { p_user_id: string }; Returns: boolean }
-      rate_limit_check: {
-        Args: { p_key: string; p_limit: number; p_window_seconds: number }
-        Returns: boolean
-      }
-      record_marketing_consent: {
-        Args: { p_email: string; p_opt_in: boolean; p_source?: string }
-        Returns: undefined
-      }
       mark_booking_payment_failed: {
         Args: {
           p_amount_cents: number
@@ -1357,6 +1472,30 @@ export type Database = {
         Returns: undefined
       }
       marketing_unsubscribe: { Args: { p_token: string }; Returns: string }
+      preview_coupon_discount: {
+        Args: {
+          p_code: string
+          p_inteiras: number
+          p_meias: number
+          p_schedule_id: string
+        }
+        Returns: {
+          desconto_cents: number
+          descricao: string
+          motivo: string
+          total_bruto_cents: number
+          total_liquido_cents: number
+          valido: boolean
+        }[]
+      }
+      rate_limit_check: {
+        Args: { p_key: string; p_limit: number; p_window_seconds: number }
+        Returns: boolean
+      }
+      record_marketing_consent: {
+        Args: { p_email: string; p_opt_in: boolean; p_source?: string }
+        Returns: undefined
+      }
       seller_create_booking: {
         Args: {
           p_amount_paid_cents?: number
@@ -1386,6 +1525,12 @@ export type Database = {
         | "cancelled"
         | "completed"
         | "refunded"
+      coupon_tipo:
+        | "percent_total"
+        | "valor_total"
+        | "valor_por_pessoa"
+        | "preco_por_pessoa"
+        | "nth_pessoa"
       inquiry_status: "new" | "contacted" | "won" | "lost"
       payment_method: "pix" | "credit_card" | "boleto"
       payment_status: "pending" | "paid" | "failed" | "refunded" | "expired"
@@ -1417,12 +1562,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1446,11 +1591,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1471,11 +1616,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1496,11 +1641,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1513,11 +1658,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1535,6 +1680,13 @@ export const Constants = {
         "cancelled",
         "completed",
         "refunded",
+      ],
+      coupon_tipo: [
+        "percent_total",
+        "valor_total",
+        "valor_por_pessoa",
+        "preco_por_pessoa",
+        "nth_pessoa",
       ],
       inquiry_status: ["new", "contacted", "won", "lost"],
       payment_method: ["pix", "credit_card", "boleto"],
