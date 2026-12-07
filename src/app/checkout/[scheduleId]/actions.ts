@@ -31,6 +31,12 @@ export type CreateBookingInput = {
    * atribuição nunca bloqueia a venda.
    */
   sellerCode?: string;
+  /**
+   * Cupom de desconto. Diferente do código do vendedor, cupom inválido dá
+   * ERRO na criação (o cliente digitou esperando desconto). O desconto é
+   * recalculado server-side no RPC — o valor do front é só preview.
+   */
+  couponCode?: string;
 };
 
 export type CreateBookingResult =
@@ -97,6 +103,9 @@ export async function createBookingAction(
       is_child: !!p.is_child,
     })),
     p_seller_code: input.sellerCode?.trim() ? normalizeRefCode(input.sellerCode) : undefined,
+    p_coupon_code: input.couponCode?.trim()
+      ? input.couponCode.trim().toUpperCase()
+      : undefined,
   });
 
   if (error) {
@@ -126,6 +135,45 @@ export async function createBookingAction(
   });
 
   redirect(`/reserva/${row.booking_code}`);
+}
+
+export type CouponPreview = {
+  valido: boolean;
+  motivo: string | null;
+  desconto_cents: number;
+  total_bruto_cents: number;
+  total_liquido_cents: number;
+  descricao: string | null;
+};
+
+/**
+ * Preview do cupom de desconto no checkout. Matemática 100% no banco
+ * (preview_coupon_discount usa a MESMA função da criação da reserva) e não
+ * consome uso do cupom.
+ */
+export async function previewCouponAction(input: {
+  scheduleId: string;
+  code: string;
+  inteiras: number;
+  meias: number;
+}): Promise<{ ok: true; preview: CouponPreview } | { ok: false; error: string }> {
+  const code = input.code.trim().toUpperCase();
+  if (!code) return { ok: false, error: 'Digite o cupom.' };
+
+  const { createAdminClient } = await import('@/lib/supabase/admin');
+  const { data, error } = await createAdminClient().rpc('preview_coupon_discount', {
+    p_schedule_id: input.scheduleId,
+    p_code: code,
+    p_inteiras: input.inteiras,
+    p_meias: input.meias,
+  });
+  if (error) {
+    console.error('[previewCouponAction]', error);
+    return { ok: false, error: 'Não consegui validar o cupom. Tente de novo.' };
+  }
+  const row = data?.[0];
+  if (!row) return { ok: false, error: 'Não consegui validar o cupom. Tente de novo.' };
+  return { ok: true, preview: row as CouponPreview };
 }
 
 /**

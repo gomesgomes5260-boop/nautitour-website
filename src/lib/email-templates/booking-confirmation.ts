@@ -6,6 +6,9 @@ export type BookingConfirmationPayload = {
   passengerCount: number;
   totalCents: number;
   currency: string;
+  /** Cupom aplicado no checkout — totalCents já é o valor COM desconto. */
+  couponCode?: string | null;
+  discountCents?: number;
   siteUrl: string;
   pier?: {
     name: string;
@@ -116,6 +119,14 @@ export function renderBookingConfirmation(p: BookingConfirmationPayload): {
                   <td style="padding:8px 0;border-bottom:1px solid #eee;font-size:14px;color:#555;">Passageiros</td>
                   <td style="padding:8px 0;border-bottom:1px solid #eee;font-size:14px;text-align:right;"><strong>${p.passengerCount}</strong></td>
                 </tr>
+                ${
+                  p.discountCents && p.discountCents > 0
+                    ? `<tr>
+                  <td style="padding:8px 0;border-bottom:1px solid #eee;font-size:14px;color:#555;">Desconto${p.couponCode ? ` (cupom ${escapeHtml(p.couponCode)})` : ''}</td>
+                  <td style="padding:8px 0;border-bottom:1px solid #eee;font-size:14px;text-align:right;color:#059669;"><strong>&minus;&nbsp;${formatBRL(p.discountCents, p.currency)}</strong></td>
+                </tr>`
+                    : ''
+                }
                 <tr>
                   <td style="padding:8px 0;font-size:14px;color:#555;">Total pago</td>
                   <td style="padding:8px 0;font-size:14px;text-align:right;"><strong>${total}</strong></td>
@@ -152,6 +163,11 @@ export function renderBookingConfirmation(p: BookingConfirmationPayload): {
     `Tour: ${p.tourName}`,
     `Saída: ${departure}`,
     `Passageiros: ${p.passengerCount}`,
+    ...(p.discountCents && p.discountCents > 0
+      ? [
+          `Desconto${p.couponCode ? ` (cupom ${p.couponCode})` : ''}: -${formatBRL(p.discountCents, p.currency)}`,
+        ]
+      : []),
     `Total pago: ${total}`,
   ];
 
