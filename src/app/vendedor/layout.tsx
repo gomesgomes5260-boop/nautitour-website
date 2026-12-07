@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { LogOut } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { getSellerForUser } from '@/lib/staff';
+import { isAdminUser } from '@/lib/admin';
 import Logo from '@/components/Logo';
 import Container from '@/components/Container';
 
@@ -26,6 +27,9 @@ export default async function VendedorLayout({
   const seller = await getSellerForUser(user.id);
   if (!seller) redirect('/');
 
+  // Vendedor da equipe (operador vinculado) transita direto pro check-in.
+  const isOperator = await isAdminUser(user.id);
+
   return (
     <div className="min-h-screen bg-[var(--color-charcoal-50)]">
       <header className="bg-[var(--color-charcoal-900)] text-white">
@@ -45,6 +49,14 @@ export default async function VendedorLayout({
               >
                 Nova reserva
               </Link>
+              {isOperator && (
+                <Link
+                  href="/admin/scan"
+                  className="text-white/80 hover:text-white font-medium"
+                >
+                  Check-in
+                </Link>
+              )}
             </nav>
           </div>
           <div className="flex items-center gap-3">

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Wallet, Send, AlertTriangle } from 'lucide-react';
 import { createAdminClient } from '@/lib/supabase/admin';
 import KpiCard from '@/components/KpiCard';
+import { PAYOUT_METHOD_LABEL, type PayoutMethod } from '@/lib/payout-methods';
 import MarkPaidButton from './MarkPaidButton';
 import ReceiptButton from './ReceiptButton';
 
@@ -50,7 +51,7 @@ export default async function AdminComissoesPage({
     .select(
       `
       id, amount_cents, status, e2e_id, error, sent_at, created_at, pix_key,
-      receipt_path,
+      receipt_path, paid_method,
       seller:sellers!inner ( full_name, pix_key ),
       booking:bookings ( booking_code )
       `
@@ -72,6 +73,7 @@ export default async function AdminComissoesPage({
     created_at: string;
     pix_key: string | null;
     receipt_path: string | null;
+    paid_method: string | null;
     seller:
       | { full_name: string; pix_key: string | null }
       | { full_name: string; pix_key: string | null }[]
@@ -92,8 +94,9 @@ export default async function AdminComissoesPage({
         <h1 className="text-xl font-bold text-[var(--color-charcoal-900)]">Comissões</h1>
         <p className="text-sm text-[var(--color-charcoal-500)] mt-1">
           Comissão registrada automaticamente no primeiro check-in de cada
-          reserva de vendedor. <strong>O pagamento é manual</strong>: faça o
-          PIX pela chave do vendedor e marque como pago aqui.
+          reserva de vendedor. <strong>O pagamento é manual</strong>: pague por
+          fora (PIX pela chave do vendedor, dinheiro, cartão…), escolha a forma
+          e marque como pago aqui.
         </p>
       </div>
 
@@ -192,6 +195,9 @@ export default async function AdminComissoesPage({
                     <td className="px-4 py-3">
                       <span className={`inline-block rounded-full border px-2.5 py-0.5 text-xs font-semibold ${st.cls}`}>
                         {st.label}
+                        {r.status === 'sent' && r.paid_method && (
+                          <> · {PAYOUT_METHOD_LABEL[r.paid_method as PayoutMethod] ?? r.paid_method}</>
+                        )}
                       </span>
                       {r.error && (r.status === 'failed' || r.status === 'pending') && (
                         <span className="block text-[11px] text-[var(--color-charcoal-500)] mt-1 max-w-[260px] truncate">

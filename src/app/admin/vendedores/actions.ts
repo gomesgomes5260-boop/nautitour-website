@@ -110,6 +110,76 @@ export async function createSellerAction(input: {
   return { ok: true, id: seller.id };
 }
 
+/**
+ * Vincula um OPERADOR já existente (tabela admins) como vendedor da equipe:
+ * mesma conta de login passa a existir também em `sellers`, com neto e chave
+ * PIX próprios. Ele vende pelo /vendedor, continua fazendo check-in no
+ * /admin/scan e a comissão dele entra em /admin/comissoes igual à dos
+ * terceirizados. Os gates são independentes (admins ⟂ sellers), então nada
+ * de privilégio muda — só soma os dois papéis na mesma conta.
+ */
+export async function linkOperatorAsSellerAction(input: {
+  userId: string;
+  fullName: string;
+  phone: string | null;
+  netoValueCents: number;
+  pixKey: string | null;
+}): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const fullName = input.fullName.trim();
+  if (!input.userId) return { ok: false, error: 'Selecione o operador' };
+  if (fullName.length < 3) return { ok: false, error: 'Nome muito curto' };
+  if (!Number.isInteger(input.netoValueCents) || input.netoValueCents < 0) {
+    return { ok: false, error: 'Valor neto inválido' };
+  }
+
+  await requireAdmin();
+  const c = createAdminClient();
+
+  // Só conta que está em `admins` pode ser vinculada por aqui — evita
+  // transformar conta de cliente em vendedor sem querer.
+  const { data: adminRow } = await c
+    .from('admins')
+    .select('user_id')
+    .eq('user_id', input.userId)
+    .maybeSingle();
+  if (!adminRow) return { ok: false, error: 'Essa conta não é de um operador' };
+
+  const { data: existing } = await c
+    .from('sellers')
+    .select('id, active')
+    .eq('user_id', input.userId)
+    .maybeSingle();
+  if (existing) {
+    return {
+      ok: false,
+      error: existing.active
+        ? 'Esse operador já é vendedor'
+        : 'Esse operador já tem cadastro de vendedor (inativo) — reative no detalhe dele',
+    };
+  }
+
+  const { data: seller, error: insErr } = await c
+    .from('sellers')
+    .insert({
+      user_id: input.userId,
+      role: 'seller',
+      agency_id: null,
+      full_name: fullName,
+      phone: input.phone?.trim() || null,
+      neto_value_cents: input.netoValueCents,
+      pix_key: input.pixKey?.trim() || null,
+    })
+    .select('id')
+    .single();
+  if (insErr || !seller) {
+    console.error('[linkOperatorAsSellerAction] insert error', insErr);
+    return { ok: false, error: insErr?.message ?? 'Falha ao vincular operador' };
+  }
+
+  revalidatePath('/admin/vendedores');
+  return { ok: true, id: seller.id };
+}
+
 export async function updateSellerAction(input: {
   id: string;
   fullName?: string;

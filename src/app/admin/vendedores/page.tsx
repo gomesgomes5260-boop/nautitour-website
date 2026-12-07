@@ -29,7 +29,7 @@ export default async function AdminVendedoresPage({
   const admin = createAdminClient();
   const { data: sellers, count } = await admin
     .from('sellers')
-    .select('id, role, agency_id, full_name, phone, neto_value_cents, pix_key, active, created_at', {
+    .select('id, user_id, role, agency_id, full_name, phone, neto_value_cents, pix_key, active, created_at', {
       count: 'exact',
     })
     .order('created_at', { ascending: false })
@@ -48,6 +48,23 @@ export default async function AdminVendedoresPage({
     .order('full_name');
   const agencyName = new Map((agencies ?? []).map((a) => [a.id, a.full_name]));
 
+  // Operadores (tabela admins) ainda sem cadastro de vendedor — candidatos
+  // ao "vendedor da equipe" — e set de admins pra badge "Equipe" na lista.
+  const [{ data: adminRows }, { data: allSellerUsers }] = await Promise.all([
+    admin.from('admins_with_email').select('user_id, email'),
+    admin.from('sellers').select('user_id'),
+  ]);
+  const sellerUserIds = new Set((allSellerUsers ?? []).map((s) => s.user_id));
+  const adminUserIds = new Set(
+    (adminRows ?? []).map((a) => a.user_id).filter((id): id is string => !!id)
+  );
+  const operators = (adminRows ?? [])
+    .filter(
+      (a): a is { user_id: string; email: string } =>
+        !!a.user_id && !!a.email && !sellerUserIds.has(a.user_id)
+    )
+    .map((a) => ({ userId: a.user_id, email: a.email }));
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -60,7 +77,7 @@ export default async function AdminVendedoresPage({
         </div>
       </div>
 
-      <NewSellerForm agencies={agencies ?? []} />
+      <NewSellerForm agencies={agencies ?? []} operators={operators} />
 
       <div className="rounded-2xl border border-[var(--color-charcoal-100)] bg-white overflow-hidden">
         <div className="overflow-x-auto">
@@ -102,6 +119,11 @@ export default async function AdminVendedoresPage({
                     >
                       {s.role === 'agency' ? 'Agência' : 'Vendedor'}
                     </span>
+                    {adminUserIds.has(s.user_id) && (
+                      <span className="ml-1.5 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                        Equipe
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-[var(--color-charcoal-700)]">
                     {s.agency_id ? (agencyName.get(s.agency_id) ?? '—') : '—'}
