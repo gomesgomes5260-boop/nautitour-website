@@ -8,6 +8,7 @@ import { verifyTurnstile } from '@/lib/turnstile';
 import { bookingLimiter, getClientIp } from '@/lib/rate-limit';
 import { isValidCpf, normalizeCpf } from '@/lib/cpf';
 import { recordMarketingConsent } from '@/lib/marketing-consent';
+import { REF_CODE_RE, normalizeRefCode } from '@/lib/seller-ref';
 
 export type CreateBookingInput = {
   scheduleId: string;
@@ -24,6 +25,12 @@ export type CreateBookingInput = {
   turnstileToken: string | null;
   /** Checkbox "quero receber ofertas por e-mail" (LGPD opt-in). */
   marketingOptIn?: boolean;
+  /**
+   * Código de indicação do vendedor (campo do checkout, pré-preenchido pelo
+   * cookie do link /v/<code>). Código inválido é ignorado pelo RPC — a
+   * atribuição nunca bloqueia a venda.
+   */
+  sellerCode?: string;
 };
 
 export type CreateBookingResult =
@@ -89,6 +96,7 @@ export async function createBookingAction(
       document: p.document?.trim() || null,
       is_child: !!p.is_child,
     })),
+    p_seller_code: input.sellerCode?.trim() ? normalizeRefCode(input.sellerCode) : undefined,
   });
 
   if (error) {
@@ -118,4 +126,27 @@ export async function createBookingAction(
   });
 
   redirect(`/reserva/${row.booking_code}`);
+}
+
+/**
+ * Valida o código do vendedor no checkout (feedback ao vivo no campo).
+ * Devolve só o primeiro nome — o código é público por natureza (está no
+ * link compartilhado), então não expõe nada além do que o próprio vendedor
+ * divulga.
+ */
+export async function checkSellerCodeAction(
+  code: string
+): Promise<{ valid: boolean; name?: string }> {
+  const normalized = normalizeRefCode(code ?? '');
+  if (!REF_CODE_RE.test(normalized)) return { valid: false };
+
+  const { createAdminClient } = await import('@/lib/supabase/admin');
+  const { data } = await createAdminClient()
+    .from('sellers')
+    .select('full_name')
+    .eq('ref_code', normalized)
+    .eq('active', true)
+    .maybeSingle();
+  if (!data) return { valid: false };
+  return { valid: true, name: data.full_name.split(' ')[0] };
 }

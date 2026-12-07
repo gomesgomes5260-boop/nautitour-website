@@ -29,7 +29,7 @@ export default async function AdminVendedoresPage({
   const admin = createAdminClient();
   const { data: sellers, count } = await admin
     .from('sellers')
-    .select('id, user_id, role, agency_id, full_name, phone, neto_value_cents, pix_key, active, created_at', {
+    .select('id, user_id, role, agency_id, full_name, phone, neto_value_cents, pix_key, ref_code, active, created_at', {
       count: 'exact',
     })
     .order('created_at', { ascending: false })
@@ -107,6 +107,11 @@ export default async function AdminVendedoresPage({
                     {s.full_name}
                     {s.phone && (
                       <span className="block text-xs text-[var(--color-charcoal-500)]">{s.phone}</span>
+                    )}
+                    {s.ref_code && (
+                      <span className="block font-mono text-[11px] text-[var(--color-charcoal-500)]">
+                        Código: {s.ref_code}
+                      </span>
                     )}
                   </td>
                   <td className="px-4 py-3">

@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { updateSellerAction } from '../actions';
+import { buildSellerLink } from '@/lib/seller-ref';
 
 const inputClass =
   'w-full border border-[var(--color-charcoal-200)] rounded-lg px-3 py-2 text-sm text-[var(--color-charcoal-900)] focus:outline-none focus:border-[var(--color-red-600)] focus:ring-2 focus:ring-[var(--color-red-100)] transition-colors';
@@ -18,6 +19,7 @@ export type SellerForEdit = {
   phone: string | null;
   neto_value_cents: number;
   pix_key: string | null;
+  ref_code: string | null;
   active: boolean;
 };
 
@@ -40,6 +42,7 @@ export default function EditSellerForm({
     (seller.neto_value_cents / 100).toFixed(2).replace('.', ',')
   );
   const [pixKey, setPixKey] = useState(seller.pix_key ?? '');
+  const [refCode, setRefCode] = useState(seller.ref_code ?? '');
 
   function save() {
     setErr(null);
@@ -53,6 +56,7 @@ export default function EditSellerForm({
         agencyId: seller.role === 'seller' ? agencyId || null : undefined,
         netoValueCents,
         pixKey: pixKey || null,
+        refCode: refCode.trim() ? refCode : undefined,
       });
       if (!res.ok) {
         setErr(res.error);
@@ -137,6 +141,21 @@ export default function EditSellerForm({
             onChange={(e) => setPixKey(e.target.value)}
             className={inputClass}
           />
+        </div>
+        <div>
+          <label className={labelClass}>Código do vendedor (link de vendas)</label>
+          <input
+            value={refCode}
+            onChange={(e) => setRefCode(e.target.value.toUpperCase())}
+            className={`${inputClass} uppercase font-mono`}
+            placeholder="Ex.: KALINE"
+          />
+          <p className="text-[11px] text-[var(--color-charcoal-400)] mt-1 break-all">
+            Link compartilhável: {buildSellerLink(refCode.trim() || seller.ref_code || '…')}.
+            Compra feita pelo site com esse código já entra vinculada a este
+            vendedor. Se o código já for de outro vendedor, aparece
+            “indisponível”.
+          </p>
         </div>
       </div>
 

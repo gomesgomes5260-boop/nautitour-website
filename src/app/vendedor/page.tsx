@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import { CalendarCheck, Users, Banknote, Wallet } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
+import { getSellerForUser } from '@/lib/staff';
 import KpiCard from '@/components/KpiCard';
+import ShareLinkCard from './ShareLinkCard';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +22,12 @@ export default async function VendedorDashboardPage() {
   // barreira que limita a leitura às reservas do próprio vendedor (ou dos
   // sellers da agência).
   const supabase = await createClient();
+
+  // Código do link de vendas (o layout já garante que é vendedor logado).
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const seller = user ? await getSellerForUser(user.id) : null;
 
   // Início do mês em BRT (UTC-3)
   const now = new Date();
@@ -74,6 +82,8 @@ export default async function VendedorDashboardPage() {
           Nova reserva
         </Link>
       </div>
+
+      {seller?.ref_code && <ShareLinkCard initialCode={seller.ref_code} />}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard Icon={CalendarCheck} label="Reservas no mês" value={String(monthCount)} />
