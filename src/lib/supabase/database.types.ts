@@ -681,6 +681,7 @@ export type Database = {
           e2e_id: string | null
           error: string | null
           id: string
+          paid_method: string | null
           pix_key: string | null
           receipt_path: string | null
           seller_id: string
@@ -695,6 +696,7 @@ export type Database = {
           e2e_id?: string | null
           error?: string | null
           id?: string
+          paid_method?: string | null
           pix_key?: string | null
           receipt_path?: string | null
           seller_id: string
@@ -709,6 +711,7 @@ export type Database = {
           e2e_id?: string | null
           error?: string | null
           id?: string
+          paid_method?: string | null
           pix_key?: string | null
           receipt_path?: string | null
           seller_id?: string

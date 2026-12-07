@@ -5,11 +5,14 @@ import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { isAdminUser } from '@/lib/admin';
 import { markPayoutPaid } from '@/lib/seller-payout';
+import { isPayoutMethod } from '@/lib/payout-methods';
 
 export async function markPayoutPaidAction(
-  payoutId: string
+  payoutId: string,
+  method: string
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!payoutId) return { ok: false, error: 'Payout inválido' };
+  if (!isPayoutMethod(method)) return { ok: false, error: 'Forma de pagamento inválida' };
 
   const supabase = await createClient();
   const {
@@ -18,7 +21,7 @@ export async function markPayoutPaidAction(
   if (!user) redirect('/login?redirect=/admin/comissoes');
   if (!(await isAdminUser(user.id))) return { ok: false, error: 'Sem permissão' };
 
-  const result = await markPayoutPaid(payoutId, user.id);
+  const result = await markPayoutPaid(payoutId, user.id, method);
   revalidatePath('/admin/comissoes');
   return result;
 }

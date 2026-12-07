@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { calcSellerPayoutCents } from '@/lib/seller-payout-calc';
+import type { PayoutMethod } from '@/lib/payout-methods';
 
 type UserClient = SupabaseClient<Database>;
 
@@ -113,12 +114,14 @@ export async function triggerSellerPayout(
 }
 
 /**
- * Marca um payout como pago manualmente (transferência feita por fora —
- * PIX do banco, dinheiro etc). Reusa a row clamada; não cria nova.
+ * Marca um payout como pago manualmente (pagamento feito por fora — PIX do
+ * banco, dinheiro no caixa, cartão etc). Reusa a row clamada; não cria nova.
+ * `method` fica registrado em paid_method pra conferência depois.
  */
 export async function markPayoutPaid(
   payoutId: string,
-  actorUserId: string
+  actorUserId: string,
+  method: PayoutMethod
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const admin = createAdminClient();
   const { data: payout } = await admin
@@ -136,6 +139,7 @@ export async function markPayoutPaid(
     .update({
       status: 'sent',
       error: null,
+      paid_method: method,
       sent_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     })
@@ -149,7 +153,7 @@ export async function markPayoutPaid(
     booking_id: payout.booking_id,
     kind: 'payout_paid_manual',
     actor_user_id: actorUserId,
-    payload: { amount_cents: payout.amount_cents },
+    payload: { amount_cents: payout.amount_cents, method },
   });
   if (evErr) console.error('[seller-payout] event log error', evErr);
   return { ok: true };
