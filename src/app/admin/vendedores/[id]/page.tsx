@@ -48,7 +48,7 @@ export default async function AdminVendedorDetailPage({
 
   const { data: seller } = await admin
     .from('sellers')
-    .select('id, user_id, role, agency_id, full_name, phone, neto_value_cents, pix_key, active, created_at')
+    .select('id, user_id, role, agency_id, full_name, phone, neto_value_cents, pix_key, ref_code, active, created_at')
     .eq('id', id)
     .maybeSingle();
   if (!seller) notFound();

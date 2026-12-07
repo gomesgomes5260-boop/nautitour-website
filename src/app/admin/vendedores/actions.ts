@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { isAdminUser } from '@/lib/admin';
+import { REF_CODE_RE, normalizeRefCode } from '@/lib/seller-ref';
 import type { Database } from '@/lib/supabase/database.types';
 
 type SellerUpdate = Database['public']['Tables']['sellers']['Update'];
@@ -187,6 +188,7 @@ export async function updateSellerAction(input: {
   agencyId?: string | null;
   netoValueCents?: number;
   pixKey?: string | null;
+  refCode?: string;
   active?: boolean;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!input.id) return { ok: false, error: 'Vendedor inválido' };
@@ -211,6 +213,16 @@ export async function updateSellerAction(input: {
   if (input.phone !== undefined) patch.phone = input.phone?.trim() || null;
   if (input.pixKey !== undefined) patch.pix_key = input.pixKey?.trim() || null;
   if (input.active !== undefined) patch.active = input.active;
+  if (input.refCode !== undefined) {
+    const code = normalizeRefCode(input.refCode);
+    if (!REF_CODE_RE.test(code)) {
+      return {
+        ok: false,
+        error: 'Código inválido — use 2 a 20 letras/números (hífen permitido).',
+      };
+    }
+    patch.ref_code = code;
+  }
   if (input.netoValueCents !== undefined) {
     if (!Number.isInteger(input.netoValueCents) || input.netoValueCents < 0) {
       return { ok: false, error: 'Valor neto inválido' };
@@ -234,6 +246,10 @@ export async function updateSellerAction(input: {
   const { error } = await c.from('sellers').update(patch).eq('id', input.id);
   if (error) {
     console.error('[updateSellerAction]', error);
+    // UNIQUE em sellers.ref_code: código já pertence a outro vendedor.
+    if (error.code === '23505') {
+      return { ok: false, error: 'Código indisponível — já está em uso por outro vendedor.' };
+    }
     return { ok: false, error: error.message };
   }
 

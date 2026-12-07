@@ -17,6 +17,7 @@ export type Seller = {
   phone: string | null;
   neto_value_cents: number;
   pix_key: string | null;
+  ref_code: string | null;
   active: boolean;
 };
 
@@ -26,7 +27,7 @@ export async function getSellerForUser(userId: string): Promise<Seller | null> {
   const { data, error } = await admin
     .from('sellers')
     .select(
-      'id, user_id, role, agency_id, full_name, phone, neto_value_cents, pix_key, active'
+      'id, user_id, role, agency_id, full_name, phone, neto_value_cents, pix_key, ref_code, active'
     )
     .eq('user_id', userId)
     .eq('active', true)

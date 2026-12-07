@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { cookies } from 'next/headers';
 import Link from 'next/link';
 import { ArrowLeft, MapPin, AlertTriangle } from 'lucide-react';
 import Header from '@/components/Header';
@@ -7,6 +8,7 @@ import Footer from '@/components/Footer';
 import Container from '@/components/Container';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getMode } from '@/lib/pagarme/config';
+import { REF_CODE_RE, REF_COOKIE, normalizeRefCode } from '@/lib/seller-ref';
 import CheckoutForm from './CheckoutForm';
 
 export const dynamic = 'force-dynamic';
@@ -73,6 +75,26 @@ export default async function CheckoutPage({
   const isSoldOut = schedule.status === 'sold_out' || seatsLeft <= 0;
   const isCancelled = schedule.status === 'cancelled';
   const unitPriceCents = schedule.price_cents ?? tour.base_price_cents;
+
+  // Cookie do link de indicação (/v/<code>) pré-preenche o campo "Código do
+  // vendedor". Valida aqui pra já abrir o form com o nome confirmado; cookie
+  // velho de vendedor desativado simplesmente não preenche nada.
+  const jar = await cookies();
+  const rawRef = normalizeRefCode(jar.get(REF_COOKIE)?.value ?? '');
+  let defaultSellerCode = '';
+  let defaultSellerName: string | null = null;
+  if (REF_CODE_RE.test(rawRef)) {
+    const { data: refSeller } = await admin
+      .from('sellers')
+      .select('full_name')
+      .eq('ref_code', rawRef)
+      .eq('active', true)
+      .maybeSingle();
+    if (refSeller) {
+      defaultSellerCode = rawRef;
+      defaultSellerName = refSeller.full_name.split(' ')[0];
+    }
+  }
 
   return (
     <>
@@ -172,6 +194,8 @@ export default async function CheckoutPage({
               unitPriceCents={unitPriceCents}
               pricingMode={pricingMode}
               maxPassengers={schedule.capacity}
+              defaultSellerCode={defaultSellerCode}
+              defaultSellerName={defaultSellerName}
             />
           )}
         </Container>

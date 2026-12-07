@@ -746,6 +746,7 @@ export type Database = {
           neto_value_cents: number
           phone: string | null
           pix_key: string | null
+          ref_code: string | null
           role: string
           updated_at: string
           user_id: string
@@ -759,6 +760,7 @@ export type Database = {
           neto_value_cents?: number
           phone?: string | null
           pix_key?: string | null
+          ref_code?: string | null
           role?: string
           updated_at?: string
           user_id: string
@@ -772,6 +774,7 @@ export type Database = {
           neto_value_cents?: number
           phone?: string | null
           pix_key?: string | null
+          ref_code?: string | null
           role?: string
           updated_at?: string
           user_id?: string
@@ -1265,6 +1268,7 @@ export type Database = {
           p_passengers?: Json
           p_phone: string
           p_schedule_id: string
+          p_seller_code?: string
         }
         Returns: {
           booking_code: string

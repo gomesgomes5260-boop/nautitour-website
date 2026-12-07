@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useTransition, useCallback, useRef } from 'react';
-import { createBookingAction } from './actions';
+import { createBookingAction, checkSellerCodeAction } from './actions';
 import { captureLeadAction } from './lead-actions';
+import { REF_CODE_RE, normalizeRefCode } from '@/lib/seller-ref';
 import TurnstileWidget from '@/components/TurnstileWidget';
 import { analytics } from '@/lib/analytics';
 import { isValidCpf, normalizeCpf } from '@/lib/cpf';
@@ -21,6 +22,9 @@ type Props = {
    */
   pricingMode: 'per_passenger' | 'per_slot';
   maxPassengers: number;
+  /** Código do vendedor vindo do cookie do link /v/<code> (já validado). */
+  defaultSellerCode?: string;
+  defaultSellerName?: string | null;
 };
 
 const PRICE_FORMATTER = new Intl.NumberFormat('pt-BR', {
@@ -33,6 +37,8 @@ export default function CheckoutForm({
   unitPriceCents,
   pricingMode,
   maxPassengers,
+  defaultSellerCode = '',
+  defaultSellerName = null,
 }: Props) {
   const [contact, setContact] = useState({
     fullName: '',
@@ -44,6 +50,31 @@ export default function CheckoutForm({
     { full_name: '', document: '', is_child: false },
   ]);
   const [notes, setNotes] = useState('');
+  // Código de indicação do vendedor — pré-preenchido pelo cookie do link
+  // /v/<code>; se o cliente digitar outro, o digitado vence. Validação ao
+  // vivo só pra pegar erro de digitação: código inválido não trava a compra
+  // (o servidor ignora).
+  const [sellerCode, setSellerCode] = useState(defaultSellerCode);
+  const [sellerCheck, setSellerCheck] = useState<
+    { state: 'idle' } | { state: 'ok'; name: string } | { state: 'bad' }
+  >(defaultSellerName ? { state: 'ok', name: defaultSellerName } : { state: 'idle' });
+
+  const handleSellerCodeBlur = () => {
+    const code = normalizeRefCode(sellerCode);
+    if (!code) {
+      setSellerCheck({ state: 'idle' });
+      return;
+    }
+    if (!REF_CODE_RE.test(code)) {
+      setSellerCheck({ state: 'bad' });
+      return;
+    }
+    void checkSellerCodeAction(code)
+      .then((res) =>
+        setSellerCheck(res.valid && res.name ? { state: 'ok', name: res.name } : { state: 'bad' })
+      )
+      .catch(() => setSellerCheck({ state: 'idle' }));
+  };
   // Opt-in de e-mail marketing. null = usuário ainda não mexeu → herda a
   // preferência "E-mails de ofertas" do banner de cookies (pré-marca).
   const consent = useCookieConsent();
@@ -122,6 +153,7 @@ export default function CheckoutForm({
         })),
         turnstileToken,
         marketingOptIn,
+        sellerCode: sellerCode.trim() || undefined,
       });
       // On success, server action redirects (this branch only runs on error)
       if (result && !result.ok) {
@@ -280,6 +312,33 @@ export default function CheckoutForm({
       </section>
 
       <section className="rounded-2xl border border-[var(--color-charcoal-100)] bg-white p-6 sm:p-8">
+        <div className="mb-4">
+          <Field label="Código do vendedor (opcional)">
+            <input
+              type="text"
+              autoComplete="off"
+              value={sellerCode}
+              onChange={(e) => {
+                setSellerCode(e.target.value.toUpperCase());
+                setSellerCheck({ state: 'idle' });
+              }}
+              onBlur={handleSellerCodeBlur}
+              className={`${inputClass} uppercase max-w-xs`}
+              placeholder="Ex.: KALINE"
+            />
+          </Field>
+          {sellerCheck.state === 'ok' && (
+            <p className="text-xs text-emerald-700 mt-1.5">
+              ✓ Vendedor: {sellerCheck.name}
+            </p>
+          )}
+          {sellerCheck.state === 'bad' && (
+            <p className="text-xs text-[var(--color-charcoal-500)] mt-1.5">
+              Código não encontrado — confira com quem te indicou (a compra
+              segue normal sem ele).
+            </p>
+          )}
+        </div>
         <Field label="Observações (opcional)">
           <textarea
             value={notes}
