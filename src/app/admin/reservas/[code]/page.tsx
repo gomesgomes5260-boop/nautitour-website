@@ -86,6 +86,8 @@ export default async function AdminBookingDetailPage({
       passenger_count,
       total_cents,
       currency,
+      coupon_code,
+      discount_cents,
       created_at,
       expires_at,
       confirmation_email_sent_at,
@@ -117,6 +119,8 @@ export default async function AdminBookingDetailPage({
     passenger_count: number;
     total_cents: number;
     currency: string;
+    coupon_code: string | null;
+    discount_cents: number;
     created_at: string;
     expires_at: string | null;
     confirmation_email_sent_at: string | null;
@@ -218,8 +222,15 @@ export default async function AdminBookingDetailPage({
               >
                 {b.booking_code}
               </h2>
-              <span className="font-sans font-bold text-2xl text-[var(--color-red-600)]">
-                {PRICE.format(b.total_cents / 100)}
+              <span className="text-right">
+                <span className="font-sans font-bold text-2xl text-[var(--color-red-600)]">
+                  {PRICE.format(b.total_cents / 100)}
+                </span>
+                {b.discount_cents > 0 && (
+                  <span className="block text-xs font-semibold text-emerald-700">
+                    cupom {b.coupon_code ?? '—'} · − {PRICE.format(b.discount_cents / 100)}
+                  </span>
+                )}
               </span>
             </div>
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-5 text-sm">

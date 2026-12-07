@@ -19,6 +19,8 @@ export async function sendBookingConfirmationFor(
       passenger_count,
       total_cents,
       currency,
+      coupon_code,
+      discount_cents,
       tour:tours ( name ),
       schedule:tour_schedules ( departure_at, pier:embarkation_piers ( name, address, google_maps_url, fee_cents ) ),
       customer:customers ( email, full_name, phone )
@@ -46,6 +48,8 @@ export async function sendBookingConfirmationFor(
     passenger_count: number;
     total_cents: number;
     currency: string;
+    coupon_code: string | null;
+    discount_cents: number;
     tour: { name: string } | { name: string }[] | null;
     schedule:
       | { departure_at: string; pier: PierJoined | PierJoined[] | null }
@@ -96,6 +100,8 @@ export async function sendBookingConfirmationFor(
     passengerCount: b.passenger_count,
     totalCents: b.total_cents,
     currency: b.currency,
+    couponCode: b.coupon_code,
+    discountCents: b.discount_cents,
     siteUrl,
     pier: pier
       ? {

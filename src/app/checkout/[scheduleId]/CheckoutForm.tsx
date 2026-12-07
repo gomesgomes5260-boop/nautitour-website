@@ -1,7 +1,12 @@
 'use client';
 
-import { useState, useTransition, useCallback, useRef } from 'react';
-import { createBookingAction, checkSellerCodeAction } from './actions';
+import { useState, useTransition, useCallback, useRef, useEffect } from 'react';
+import {
+  createBookingAction,
+  checkSellerCodeAction,
+  previewCouponAction,
+  type CouponPreview,
+} from './actions';
 import { captureLeadAction } from './lead-actions';
 import { REF_CODE_RE, normalizeRefCode } from '@/lib/seller-ref';
 import TurnstileWidget from '@/components/TurnstileWidget';
@@ -58,6 +63,53 @@ export default function CheckoutForm({
   const [sellerCheck, setSellerCheck] = useState<
     { state: 'idle' } | { state: 'ok'; name: string } | { state: 'bad' }
   >(defaultSellerName ? { state: 'ok', name: defaultSellerName } : { state: 'idle' });
+
+  // Cupom de desconto — preview 100% server-side (mesma função SQL da
+  // criação da reserva). `appliedCode` dispara o cálculo; o effect refaz o
+  // preview quando a composição de passageiros muda (o desconto pode mudar,
+  // ex. nth_pessoa). Se o cupom deixar de valer, mostra o motivo e o submit
+  // simplesmente não envia o cupom.
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCode, setAppliedCode] = useState<string | null>(null);
+  const [couponPreview, setCouponPreview] = useState<CouponPreview | null>(null);
+  // "Validando…" = cupom aplicado mas o preview ainda não voltou — derivado,
+  // sem setState síncrono no effect (regra react-hooks/set-state-in-effect).
+  const couponPending = appliedCode !== null && couponPreview === null;
+
+  const inteiras = passengers.filter((p) => !p.is_child).length;
+  const meias = passengers.length - inteiras;
+
+  useEffect(() => {
+    if (!appliedCode) return;
+    let alive = true;
+    previewCouponAction({ scheduleId, code: appliedCode, inteiras, meias })
+      .then((res) => {
+        if (!alive) return;
+        setCouponPreview(res.ok ? res.preview : null);
+      })
+      .catch(() => {
+        // Erro de rede: mantém o estado atual; o submit re-valida no servidor.
+      });
+    return () => {
+      alive = false;
+    };
+  }, [appliedCode, inteiras, meias, scheduleId]);
+
+  const couponOk = appliedCode !== null && couponPreview?.valido === true;
+  const finalTotalCents = couponOk ? couponPreview.total_liquido_cents : null;
+
+  const aplicarCupom = () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) return;
+    setCouponPreview(null);
+    setAppliedCode(code);
+  };
+
+  const removerCupom = () => {
+    setAppliedCode(null);
+    setCouponPreview(null);
+    setCouponInput('');
+  };
 
   const handleSellerCodeBlur = () => {
     const code = normalizeRefCode(sellerCode);
@@ -136,7 +188,7 @@ export default function CheckoutForm({
       return;
     }
 
-    analytics.beginCheckout(scheduleId, total / 100, passengers.length);
+    analytics.beginCheckout(scheduleId, (finalTotalCents ?? total) / 100, passengers.length);
 
     startTransition(async () => {
       const result = await createBookingAction({
@@ -154,6 +206,9 @@ export default function CheckoutForm({
         turnstileToken,
         marketingOptIn,
         sellerCode: sellerCode.trim() || undefined,
+        // Só envia o cupom quando o preview confirmou — cupom que deixou de
+        // valer (ex. tirou um passageiro) não trava a reserva.
+        couponCode: couponOk ? (appliedCode ?? undefined) : undefined,
       });
       // On success, server action redirects (this branch only runs on error)
       if (result && !result.ok) {
@@ -313,6 +368,57 @@ export default function CheckoutForm({
 
       <section className="rounded-2xl border border-[var(--color-charcoal-100)] bg-white p-6 sm:p-8">
         <div className="mb-4">
+          <Field label="Cupom de desconto (opcional)">
+            <div className="flex items-stretch gap-2 max-w-md">
+              <input
+                type="text"
+                autoComplete="off"
+                value={couponInput}
+                onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    aplicarCupom();
+                  }
+                }}
+                disabled={appliedCode !== null}
+                className={`${inputClass} uppercase disabled:bg-[var(--color-charcoal-50)]`}
+                placeholder="Ex.: PROMO10"
+              />
+              {appliedCode === null ? (
+                <button
+                  type="button"
+                  onClick={aplicarCupom}
+                  disabled={couponPending || !couponInput.trim()}
+                  className="shrink-0 rounded-lg bg-[var(--color-charcoal-900)] hover:bg-black text-white text-sm font-semibold px-4 transition-colors disabled:opacity-50"
+                >
+                  {couponPending ? 'Validando…' : 'Aplicar'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={removerCupom}
+                  className="shrink-0 rounded-lg border border-[var(--color-charcoal-200)] text-[var(--color-charcoal-700)] text-sm font-semibold px-4 hover:border-[var(--color-charcoal-400)] transition-colors"
+                >
+                  Remover
+                </button>
+              )}
+            </div>
+          </Field>
+          {couponOk && couponPreview && (
+            <p className="text-xs text-emerald-700 mt-1.5">
+              ✓ Cupom {appliedCode} aplicado
+              {couponPreview.descricao ? ` — ${couponPreview.descricao}` : ''}: −{' '}
+              {PRICE_FORMATTER.format(couponPreview.desconto_cents / 100)}
+            </p>
+          )}
+          {appliedCode !== null && !couponPending && couponPreview && !couponPreview.valido && (
+            <p className="text-xs text-[var(--color-red-700)] mt-1.5">
+              {couponPreview.motivo ?? 'Cupom inválido.'}
+            </p>
+          )}
+        </div>
+        <div className="mb-4">
           <Field label="Código do vendedor (opcional)">
             <input
               type="text"
@@ -378,12 +484,20 @@ export default function CheckoutForm({
             </span>
           )}
         </div>
+        {couponOk && couponPreview && (
+          <div className="flex justify-between items-center mb-3 text-sm">
+            <span className="text-white/70">Cupom {appliedCode}</span>
+            <span className="font-semibold text-emerald-400">
+              − {PRICE_FORMATTER.format(couponPreview.desconto_cents / 100)}
+            </span>
+          </div>
+        )}
         <div className="flex justify-between items-baseline">
           <span className="text-[10px] font-bold tracking-[0.2em] uppercase text-white/60">
             Total
           </span>
           <span className="font-sans text-3xl sm:text-4xl font-black text-[var(--color-red-300)] leading-none">
-            {PRICE_FORMATTER.format(total / 100)}
+            {PRICE_FORMATTER.format((finalTotalCents ?? total) / 100)}
           </span>
         </div>
       </section>
