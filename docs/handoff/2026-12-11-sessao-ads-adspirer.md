@@ -143,7 +143,7 @@ Orçamento **diário** R$75 (lifetime não pode ser reutilizado). Advantage+ aud
 | 21–22/nov | R$94,35 | 7 | R$13,48 |
 | 27–29/nov | R$171,40 | 7 | R$24,49 — domingo zerado |
 | 4–6/dez | não religou (rotina caiu antes de consultar o banco) | — | — |
-| 11–13/dez | **ligado em 11/dez 10h11**, pausa agendada seg 14/dez 00h17 | em andamento | — |
+| 11–13/dez | R$73,27 | 5 | R$14,65 — domingo zerado de novo |
 
 **Lição**: com três diárias de R$100 no mesmo raio, o story vira a 4ª campanha disputando as
 mesmas pessoas e perde o leilão. Recomendação já dada ao dono (sem resposta): **encerrar o story
@@ -167,6 +167,13 @@ copy pattern "Passeio de escuna por R$60 😍 / Faça sua reserva".
 ---
 
 ## 5. Rotinas agendadas (Claude_Code_Remote scheduled tasks)
+
+> **⛔ DESATIVADAS em 14/dez/2026 a pedido do Gabriel** ("vamos parar todas as rotinas aqui").
+> As três ficam guardadas com `enabled=false` (histórico preservado); nenhuma dispara mais.
+> Quem assumir precisa recriá-las na sessão nova (ou reativar estas) — os prompts completos
+> estão abaixo e em `list_triggers`. Último estado: Barco em R$50 (qui 10/dez), Lancha em R$45
+> (fantasma), story pausado desde seg 14/dez. A pausa de segunda 14/dez foi NEGADA pela permissão
+> nesta sessão; a campanha foi pausada por fora. Resultado 11–13/dez: R$73,27 / 5 conversas / R$14,65.
 
 Todas disparam **nesta sessão** (`session_01VEN8PsVc9j4m3yqdwWgS3x`). Se o trabalho migrar pra
 outra sessão, elas precisam ser recriadas lá (ou mantidas aqui — esta sessão continua recebendo).
