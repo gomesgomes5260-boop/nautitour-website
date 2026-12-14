@@ -4,6 +4,8 @@ Onboarding pra retomar o projeto Nautitour sem precisar reler todo histórico. �
 
 ## TL;DR
 
+- **📣 ADS / ADSPIRER / ROTINAS (29/out → 11/dez)**: handoff completo em `docs/handoff/2026-12-11-sessao-ads-adspirer.md` — contas e IDs (Google `4882012999`, Meta `547802447453899`), campanhas Barco/Lancha + 3 diárias Meta + Story FDS, as 3 rotinas agendadas (qui 07h Barco→R$50, seg 15h revert+e-mail, sex 10h11 liga story) e o one-shot de pausa de segunda, histórico de CPA, o "fantasma" que reseta orçamentos toda qui/seg, quirks do Adspirer (rate limit 30s, past_due, nomes de tools mudam) e as pendências que aguardam OK do dono. **Leia antes de tocar em qualquer campanha.**
+
 - **🔀 FUSÃO CONCLUÍDA (10/jul, PRs #88–#94)**: o painel externo `nautitour-reservas` (webreservas.xyz, Next 14 + Prisma + NextAuth) foi absorvido por este projeto. Sync via API morto; ticket/QR interno (`/ticket/[code]`, QR = `booking_code`); vendedores/agências (tabela `sellers` + RLS), painel `/vendedor` com reserva manual, check-in QR em `/admin/scan`, payout de comissão via EFÍ (`/admin/comissoes`) e lembrete D-1 via Vercel Cron. Detalhes na seção "Fusão nautitour-reservas".
 
 - Site de reservas de **passeios de barco em Armação dos Búzios** vendendo em produção
