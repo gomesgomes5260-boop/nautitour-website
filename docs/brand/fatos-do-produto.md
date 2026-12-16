@@ -7,7 +7,7 @@ A única fonte para números em criativos. Conferido em 09/out/2026 contra o ban
 
 | Fato | Valor |
 |---|---|
-| Preço | **R$ 60 por pessoa** (no site aparece "de R$ 70 por R$ 60") |
+| Preço | **R$ 70 por pessoa** (inteira) · **R$ 35 meia** — vigente desde 26/12/2026; sem preço riscado no site |
 | Duração | **2h30** |
 | Roteiro | **12 praias e 3 ilhas**, com **3 paradas para mergulho de até 20 min**: Praia de João Fernandes, Ilha Feia e Praia da Tartaruga |
 | Saídas | **Sáb e dom: 9h30 e 12h · Seg a sex: 11h30** |

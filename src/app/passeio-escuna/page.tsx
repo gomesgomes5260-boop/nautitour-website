@@ -23,12 +23,12 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'Passeio de Escuna em Búzios — Sáb/Dom 09:30 e 12:00',
   description:
-    'Passeio de escuna em Armação dos Búzios. Saídas diárias com duração de 2h30, capacidade 120 pessoas. Reserve online com Pix ou cartão a partir de R$ 60/pessoa.',
+    'Passeio de escuna em Armação dos Búzios. Saídas diárias com duração de 2h30, capacidade 120 pessoas. Reserve online com Pix ou cartão a partir de R$ 70/pessoa.',
   alternates: { canonical: '/passeio-escuna' },
   openGraph: {
     title: 'Passeio de Escuna em Búzios | Nautitour',
     description:
-      'Saídas diárias em Armação dos Búzios. 2h30 de passeio, parada para banho nas ilhas. A partir de R$ 60/pessoa.',
+      'Saídas diárias em Armação dos Búzios. 2h30 de passeio, parada para banho nas ilhas. A partir de R$ 70/pessoa.',
     url: '/passeio-escuna',
     images: ['/images/photos/escuna/escuna-pier-01.jpg'],
   },
