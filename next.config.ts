@@ -75,6 +75,22 @@ const nextConfig: NextConfig = {
       bodySizeLimit: '25mb',
     },
   },
+  async rewrites() {
+    return {
+      beforeFiles: [
+        // Subdomínio do painel do vendedor: vendedor.nautitour.com.br abre
+        // direto o /vendedor. Só a raiz — reescrever /:path* criaria loop
+        // e quebraria rotas compartilhadas (/login, /vendedor/cadastro etc).
+        {
+          source: '/',
+          destination: '/vendedor',
+          has: [{ type: 'host', value: 'vendedor.nautitour.com.br' }],
+        },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   async headers() {
     return [
       {

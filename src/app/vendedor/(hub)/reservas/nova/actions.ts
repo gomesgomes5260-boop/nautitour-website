@@ -16,6 +16,13 @@ export type SellerBookingInput = {
   pickupAddress: string | null;
   pickupRoom: string | null;
   notes: string | null;
+  /**
+   * 'manual'   — recebeu na mão (comportamento clássico: confirmada direto)
+   * 'pix'      — cobrança do TOTAL via Pagar.me: reserva nasce
+   *              pending_payment com hold de 2h; o QR/link sai de
+   *              /p/[code]
+   */
+  chargeMode: 'manual' | 'pix';
 };
 
 export async function createSellerBookingAction(
@@ -45,6 +52,7 @@ export async function createSellerBookingAction(
   if (!Number.isInteger(input.amountPaidCents) || input.amountPaidCents < 0) {
     return { ok: false, error: 'Sinal inválido.' };
   }
+  const chargeMode = input.chargeMode === 'pix' ? 'pix' : 'manual';
 
   // Client user-scoped: a RPC valida is_seller(auth.uid()) por dentro.
   const supabase = await createClient();
@@ -54,12 +62,13 @@ export async function createSellerBookingAction(
     p_customer_phone: input.customerPhone.trim(),
     p_customer_email: input.customerEmail?.trim() || undefined,
     p_passengers: passengers,
-    p_amount_paid_cents: input.amountPaidCents,
+    p_amount_paid_cents: chargeMode === 'pix' ? 0 : input.amountPaidCents,
     p_manual_payment_method: input.manualPaymentMethod,
     p_needs_pickup: input.needsPickup,
     p_pickup_address: input.pickupAddress?.trim() || undefined,
     p_pickup_room: input.pickupRoom?.trim() || undefined,
     p_notes: input.notes?.trim() || undefined,
+    p_charge_mode: chargeMode,
   });
   if (error) {
     console.error('[createSellerBookingAction]', error);
@@ -95,7 +104,12 @@ export async function createSellerBookingAction(
         ['Telefone', input.customerPhone.trim()],
         ['Passageiros', String(passengers.length)],
         ['Total', formatPriceCents(row.total_cents)],
-        ['Sinal pago', formatPriceCents(input.amountPaidCents)],
+        [
+          'Pagamento',
+          chargeMode === 'pix'
+            ? 'PIX via site (aguardando — hold de 2h)'
+            : `Sinal recebido: ${formatPriceCents(input.amountPaidCents)}`,
+        ],
         ['Pickup', input.needsPickup ? (input.pickupAddress?.trim() || 'Sim') : null],
       ],
       `${siteUrl.replace(/\/$/, '')}/admin/reservas/${encodeURIComponent(row.booking_code)}`

@@ -2,7 +2,9 @@ import { redirect } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { isOwnerUser } from '@/lib/admin';
+import { getDefaultNetoCents } from '@/lib/seller-invites';
 import RegenerateButton from './RegenerateButton';
+import DefaultNetoForm from './DefaultNetoForm';
 import AdminsTable, { type AdminRow } from './AdminsTable';
 import TourPricingForm, { type TourRow } from './TourPricingForm';
 import TemplatesEditor, {
@@ -29,6 +31,7 @@ export default async function AdminConfigPage() {
   } = await supabase.auth.getUser();
   if (!user) redirect('/login?redirect=/admin/config');
   const isOwner = await isOwnerUser(user.id);
+  const defaultNetoCents = await getDefaultNetoCents();
 
   const [
     { data: templates },
@@ -177,6 +180,16 @@ export default async function AdminConfigPage() {
             <p className="text-sm text-gray-500">Nenhum tour ativo.</p>
           )}
         </div>
+      </section>
+
+      <section className="bg-white border border-gray-200 rounded-md p-6">
+        <h2 className="text-lg font-semibold mb-2">Neto padrão dos vendedores</h2>
+        <p className="text-sm text-gray-600 mb-4">
+          Valor que a empresa recebe por passageiro nas vendas de vendedores
+          terceirizados. Quem se cadastra pelo <strong>link de convite</strong>{' '}
+          (em <em>Vendedores</em>) entra travado neste valor.
+        </p>
+        <DefaultNetoForm currentCents={defaultNetoCents} />
       </section>
 
       <section className="bg-white border border-gray-200 rounded-md p-6">

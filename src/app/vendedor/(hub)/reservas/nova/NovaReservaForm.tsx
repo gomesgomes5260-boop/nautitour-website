@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Trash2 } from 'lucide-react';
+import { Check, Copy, Plus, QrCode, Trash2 } from 'lucide-react';
 import { createSellerBookingAction } from './actions';
 
 export type ScheduleOption = {
@@ -48,6 +48,12 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
   ]);
   const [method, setMethod] = useState<'pix' | 'cash' | 'credit_card' | 'debit_card'>('pix');
   const [paidBRL, setPaidBRL] = useState('');
+  // Como cobrar: 'manual' (recebi na mão) | 'pix_now' (QR na tela) |
+  // 'pix_link' (enviar link pro cliente — vale 2h). Os dois últimos criam a
+  // reserva aguardando pagamento do TOTAL via Pagar.me.
+  const [cobranca, setCobranca] = useState<'manual' | 'pix_now' | 'pix_link'>('manual');
+  const [linkResult, setLinkResult] = useState<{ code: string; url: string } | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
   const [needsPickup, setNeedsPickup] = useState(false);
   const [pickupAddress, setPickupAddress] = useState('');
   const [pickupRoom, setPickupRoom] = useState('');
@@ -86,13 +92,102 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
         pickupAddress: needsPickup ? pickupAddress : null,
         pickupRoom: needsPickup ? pickupRoom : null,
         notes: notes || null,
+        chargeMode: cobranca === 'manual' ? 'manual' : 'pix',
       });
       if (!res.ok) {
         setErr(res.error);
         return;
       }
+      if (cobranca === 'pix_now') {
+        // Mostra o QR direto pro cliente escanear na hora.
+        router.push(`/p/${encodeURIComponent(res.bookingCode)}`);
+        return;
+      }
+      if (cobranca === 'pix_link') {
+        setLinkResult({
+          code: res.bookingCode,
+          url: `${window.location.origin}/p/${encodeURIComponent(res.bookingCode)}`,
+        });
+        return;
+      }
       router.push(`/vendedor/reservas/${res.bookingCode}`);
     });
+  }
+
+  async function copyLink() {
+    if (!linkResult) return;
+    try {
+      await navigator.clipboard.writeText(linkResult.url);
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      // clipboard indisponível
+    }
+  }
+
+  // Venda criada no modo "link de pagamento": tela de sucesso com o link
+  // pra enviar ao cliente (vale 2h; depois a reserva expira sozinha).
+  if (linkResult) {
+    const msg =
+      `Olá${customerName.trim() ? ` ${customerName.trim().split(' ')[0]}` : ''}! ` +
+      `Sua reserva ${linkResult.code} na Nautitour está quase pronta 🎉 ` +
+      `Finalize o pagamento por este link (sua vaga fica guardada por 2 horas): ${linkResult.url}`;
+    return (
+      <div className="rounded-2xl border border-emerald-200 bg-white p-6 space-y-4">
+        <div className="flex items-center gap-3">
+          <span className="flex items-center justify-center w-10 h-10 rounded-full bg-emerald-50 text-emerald-600">
+            <Check size={20} />
+          </span>
+          <div>
+            <h2 className="text-base font-bold text-[var(--color-charcoal-900)]">
+              Reserva {linkResult.code} criada!
+            </h2>
+            <p className="text-xs text-[var(--color-charcoal-500)]">
+              Agora envie o link de pagamento pro cliente — a vaga fica
+              guardada por <strong>2 horas</strong>.
+            </p>
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <input
+            readOnly
+            value={linkResult.url}
+            className="flex-1 border border-[var(--color-charcoal-200)] rounded-lg px-3 py-2.5 font-mono text-xs text-[var(--color-charcoal-700)] bg-[var(--color-charcoal-50)]"
+          />
+          <button
+            type="button"
+            onClick={copyLink}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium rounded-lg border border-[var(--color-red-600)] text-[var(--color-red-600)] hover:bg-[var(--color-red-50)]"
+          >
+            {linkCopied ? <Check size={14} /> : <Copy size={14} />}
+            {linkCopied ? 'Copiado!' : 'Copiar'}
+          </button>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(msg)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold py-2.5 px-5 transition-colors"
+          >
+            Enviar no WhatsApp
+          </a>
+          <a
+            href={`/p/${encodeURIComponent(linkResult.code)}`}
+            className="rounded-xl border border-[var(--color-charcoal-200)] text-[var(--color-charcoal-700)] text-sm font-semibold py-2.5 px-5 hover:bg-[var(--color-charcoal-50)] transition-colors"
+          >
+            Mostrar QR agora
+          </a>
+          <button
+            type="button"
+            onClick={() => router.push(`/vendedor/reservas/${linkResult.code}`)}
+            className="rounded-xl border border-[var(--color-charcoal-200)] text-[var(--color-charcoal-700)] text-sm font-semibold py-2.5 px-5 hover:bg-[var(--color-charcoal-50)] transition-colors"
+          >
+            Ver reserva
+          </button>
+        </div>
+      </div>
+    );
   }
 
   const canSubmit =
@@ -198,30 +293,83 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
         )}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div>
-          <label className={labelClass}>Forma de pagamento do sinal</label>
-          <select
-            value={method}
-            onChange={(e) => setMethod(e.target.value as typeof method)}
-            className={inputClass}
-          >
-            <option value="pix">PIX</option>
-            <option value="cash">Dinheiro</option>
-            <option value="credit_card">Cartão de crédito</option>
-            <option value="debit_card">Cartão de débito</option>
-          </select>
+      <div className="space-y-3">
+        <label className={labelClass}>Como cobrar *</label>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          {(
+            [
+              {
+                value: 'manual',
+                title: 'Recebi na mão',
+                sub: 'sinal/total em dinheiro, PIX ou cartão',
+              },
+              {
+                value: 'pix_now',
+                title: 'PIX agora',
+                sub: 'QR na tela pro cliente pagar o total',
+              },
+              {
+                value: 'pix_link',
+                title: 'Link de pagamento',
+                sub: 'envie pro cliente — vale 2 horas',
+              },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => setCobranca(opt.value)}
+              className={`text-left rounded-xl border p-3 transition-colors ${
+                cobranca === opt.value
+                  ? 'border-[var(--color-red-600)] bg-[var(--color-red-50)]'
+                  : 'border-[var(--color-charcoal-200)] bg-white hover:border-[var(--color-charcoal-400)]'
+              }`}
+            >
+              <span className="flex items-center gap-1.5 text-sm font-bold text-[var(--color-charcoal-900)]">
+                {opt.value !== 'manual' && <QrCode size={14} />}
+                {opt.title}
+              </span>
+              <span className="block text-[11px] text-[var(--color-charcoal-500)] mt-0.5">
+                {opt.sub}
+              </span>
+            </button>
+          ))}
         </div>
-        <div>
-          <label className={labelClass}>Sinal recebido (R$)</label>
-          <input
-            inputMode="decimal"
-            value={paidBRL}
-            onChange={(e) => setPaidBRL(e.target.value)}
-            className={inputClass}
-            placeholder="0,00"
-          />
-        </div>
+
+        {cobranca === 'manual' ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className={labelClass}>Forma de pagamento do sinal</label>
+              <select
+                value={method}
+                onChange={(e) => setMethod(e.target.value as typeof method)}
+                className={inputClass}
+              >
+                <option value="pix">PIX</option>
+                <option value="cash">Dinheiro</option>
+                <option value="credit_card">Cartão de crédito</option>
+                <option value="debit_card">Cartão de débito</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelClass}>Sinal recebido (R$)</label>
+              <input
+                inputMode="decimal"
+                value={paidBRL}
+                onChange={(e) => setPaidBRL(e.target.value)}
+                className={inputClass}
+                placeholder="0,00"
+              />
+            </div>
+          </div>
+        ) : (
+          <p className="text-xs text-[var(--color-charcoal-500)] leading-relaxed">
+            O cliente paga o <strong>valor total</strong> via PIX (Pagar.me). A
+            reserva fica aguardando por <strong>2 horas</strong> — se ninguém
+            pagar, ela expira sozinha e as vagas voltam. Pagou, confirmou:
+            comissão garantida no embarque.
+          </p>
+        )}
       </div>
 
       <div>
@@ -294,7 +442,13 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
           disabled={pending || !canSubmit}
           className="rounded-xl bg-[var(--color-red-600)] text-white text-sm font-semibold py-2.5 px-6 hover:bg-[var(--color-red-700)] transition-colors disabled:opacity-50"
         >
-          {pending ? 'Registrando…' : 'Registrar reserva'}
+          {pending
+            ? 'Registrando…'
+            : cobranca === 'pix_now'
+              ? 'Criar e mostrar QR'
+              : cobranca === 'pix_link'
+                ? 'Criar e gerar link'
+                : 'Registrar reserva'}
         </button>
       </div>
 

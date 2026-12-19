@@ -418,3 +418,41 @@ export async function updateTourPricingAction(input: {
   revalidatePath('/admin/manifesto');
   return { ok: true, schedulesUpdated: data ?? 0 };
 }
+
+// ============================================================
+// Neto padrão dos vendedores
+// ============================================================
+
+export async function updateDefaultNetoAction(input: {
+  netoCents: number;
+  mode: 'nenhum' | 'tabelados' | 'todos';
+}): Promise<
+  { ok: true; sellersUpdated: number } | { ok: false; error: string }
+> {
+  if (!Number.isInteger(input.netoCents) || input.netoCents < 0) {
+    return { ok: false, error: 'Valor neto inválido' };
+  }
+  if (!['nenhum', 'tabelados', 'todos'].includes(input.mode)) {
+    return { ok: false, error: 'Modo de propagação inválido' };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect('/login?redirect=/admin/config');
+  if (!(await isAdminUser(user.id))) return { ok: false, error: 'Sem permissão' };
+
+  // RPC com gate is_admin(auth.uid()) — precisa do client USER-SCOPED.
+  const { data, error } = await supabase.rpc('update_default_neto', {
+    p_neto_cents: input.netoCents,
+    p_mode: input.mode,
+  });
+  if (error) {
+    console.error('[updateDefaultNetoAction]', error);
+    return { ok: false, error: error.message };
+  }
+  revalidatePath('/admin/config');
+  revalidatePath('/admin/vendedores');
+  return { ok: true, sellersUpdated: data ?? 0 };
+}

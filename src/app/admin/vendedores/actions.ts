@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { isAdminUser } from '@/lib/admin';
 import { REF_CODE_RE, normalizeRefCode } from '@/lib/seller-ref';
+import { rotateInvite } from '@/lib/seller-invites';
 import type { Database } from '@/lib/supabase/database.types';
 
 type SellerUpdate = Database['public']['Tables']['sellers']['Update'];
@@ -23,6 +24,21 @@ async function requireAdmin() {
 }
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+/** Revoga o convite de cadastro atual e gera um novo imediatamente. */
+export async function rotateInviteAction(): Promise<
+  { ok: true } | { ok: false; error: string }
+> {
+  const user = await requireAdmin();
+  try {
+    await rotateInvite(user.id);
+  } catch (e) {
+    console.error('[rotateInviteAction]', e);
+    return { ok: false, error: 'Falha ao gerar o novo link — tente de novo.' };
+  }
+  revalidatePath('/admin/vendedores');
+  return { ok: true };
+}
 
 async function assertActiveAgency(agencyId: string): Promise<string | null> {
   const c = createAdminClient();

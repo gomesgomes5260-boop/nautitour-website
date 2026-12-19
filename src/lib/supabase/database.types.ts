@@ -756,6 +756,37 @@ export type Database = {
           },
         ]
       }
+      seller_invites: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          expires_at: string
+          id: string
+          revoked_at: string | null
+          token: string
+          uses: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string
+          id?: string
+          revoked_at?: string | null
+          token?: string
+          uses?: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string
+          id?: string
+          revoked_at?: string | null
+          token?: string
+          uses?: number
+        }
+        Relationships: []
+      }
       seller_payouts: {
         Row: {
           amount_cents: number
@@ -819,6 +850,28 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      seller_settings: {
+        Row: {
+          default_neto_cents: number
+          id: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          default_neto_cents?: number
+          id?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          default_neto_cents?: number
+          id?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
       }
       sellers: {
         Row: {
@@ -1499,6 +1552,7 @@ export type Database = {
       seller_create_booking: {
         Args: {
           p_amount_paid_cents?: number
+          p_charge_mode?: string
           p_customer_email?: string
           p_customer_name: string
           p_customer_phone: string
@@ -1517,6 +1571,10 @@ export type Database = {
         }[]
       }
       seller_id_for: { Args: { p_user_id: string }; Returns: string }
+      update_default_neto: {
+        Args: { p_mode?: string; p_neto_cents: number }
+        Returns: number
+      }
     }
     Enums: {
       booking_status:
