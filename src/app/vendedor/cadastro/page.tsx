@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { validateInviteToken, getDefaultNetoCents } from '@/lib/seller-invites';
 import Logo from '@/components/Logo';
 import CadastroForm from './CadastroForm';
@@ -27,6 +28,12 @@ export default async function CadastroVendedorPage({
 }) {
   const { t } = await searchParams;
   const check = await validateInviteToken(t ?? '');
+
+  // Cadastro é SÓ por convite e não pode parecer uma página do site: sem
+  // token, token malformado ou que nunca existiu → 404, como se a rota não
+  // existisse. A mensagem amigável fica só pra quem recebeu um link real
+  // que expirou ou foi revogado.
+  if (!check.ok && check.reason === 'invalid') notFound();
 
   if (!check.ok) {
     return (
