@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getOrRenewInvite, inviteUrlFor } from '@/lib/seller-invites';
 import Pagination from '@/components/Pagination';
 import NewSellerForm from './NewSellerForm';
+import SellerInviteCard from './SellerInviteCard';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,6 +12,12 @@ const PAGE_SIZE = 25;
 const PRICE = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
   currency: 'BRL',
+});
+
+const INVITE_DATE = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo',
+  day: '2-digit',
+  month: '2-digit',
 });
 
 function maskPix(key: string | null): string {
@@ -65,6 +73,11 @@ export default async function AdminVendedoresPage({
     )
     .map((a) => ({ userId: a.user_id, email: a.email }));
 
+  // Link de cadastro (multiuso) — renova automaticamente se expirou/revogado.
+  const invite = await getOrRenewInvite(null);
+  const inviteUrl = inviteUrlFor(invite.token);
+  const inviteValidUntil = INVITE_DATE.format(new Date(invite.expires_at));
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -76,6 +89,12 @@ export default async function AdminVendedoresPage({
           </p>
         </div>
       </div>
+
+      <SellerInviteCard
+        url={inviteUrl}
+        validUntilLabel={inviteValidUntil}
+        uses={invite.uses}
+      />
 
       <NewSellerForm agencies={agencies ?? []} operators={operators} />
 
