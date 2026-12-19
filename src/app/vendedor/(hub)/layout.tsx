@@ -25,7 +25,7 @@ export default async function VendedorLayout({
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) redirect('/login?redirect=/vendedor');
+  if (!user) redirect('/vendedor/entrar');
 
   const seller = await getSellerForUser(user.id);
   if (!seller) redirect('/');
