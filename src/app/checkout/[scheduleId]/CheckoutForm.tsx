@@ -383,7 +383,6 @@ export default function CheckoutForm({
                 }}
                 disabled={appliedCode !== null}
                 className={`${inputClass} uppercase disabled:bg-[var(--color-charcoal-50)]`}
-                placeholder="Ex.: PROMO10"
               />
               {appliedCode === null ? (
                 <button
@@ -430,7 +429,6 @@ export default function CheckoutForm({
               }}
               onBlur={handleSellerCodeBlur}
               className={`${inputClass} uppercase max-w-xs`}
-              placeholder="Ex.: KALINE"
             />
           </Field>
           {sellerCheck.state === 'ok' && (
