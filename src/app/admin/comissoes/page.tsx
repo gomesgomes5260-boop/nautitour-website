@@ -5,6 +5,7 @@ import KpiCard from '@/components/KpiCard';
 import { PAYOUT_METHOD_LABEL, type PayoutMethod } from '@/lib/payout-methods';
 import MarkPaidButton from './MarkPaidButton';
 import ReceiptButton from './ReceiptButton';
+import SettleDebtButton from './SettleDebtButton';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,7 +62,24 @@ export default async function AdminComissoesPage({
   if (q) {
     query = query.ilike('seller.full_name', `%${q}%`);
   }
-  const { data: payouts } = await query;
+  // Dívidas de vendedores (pagamento misto acima da comissão, migration 052):
+  // registradas no 1º check-in; o acerto é manual aqui.
+  let debtQuery = admin
+    .from('seller_debts')
+    .select(
+      `
+      id, amount_cents, status, settled_at, created_at,
+      seller:sellers!inner ( full_name ),
+      booking:bookings ( booking_code )
+      `
+    )
+    .order('created_at', { ascending: false })
+    .limit(100);
+  if (q) {
+    debtQuery = debtQuery.ilike('seller.full_name', `%${q}%`);
+  }
+
+  const [{ data: payouts }, { data: debts }] = await Promise.all([query, debtQuery]);
 
   type Row = {
     id: string;
@@ -81,6 +99,19 @@ export default async function AdminComissoesPage({
     booking: { booking_code: string } | { booking_code: string }[] | null;
   };
   const rows = (payouts ?? []) as unknown as Row[];
+
+  type DebtRow = {
+    id: string;
+    amount_cents: number;
+    status: string;
+    settled_at: string | null;
+    created_at: string;
+    seller: { full_name: string } | { full_name: string }[] | null;
+    booking: { booking_code: string } | { booking_code: string }[] | null;
+  };
+  const debtRows = (debts ?? []) as unknown as DebtRow[];
+  const pendingDebts = debtRows.filter((d) => d.status === 'pending');
+  const pendingDebtTotal = pendingDebts.reduce((acc, d) => acc + d.amount_cents, 0);
 
   const sentTotal = rows
     .filter((r) => r.status === 'sent')
@@ -230,6 +261,100 @@ export default async function AdminComissoesPage({
           </table>
         </div>
       </div>
+
+      {debtRows.length > 0 && (
+        <div className="space-y-3">
+          <div>
+            <h2 className="text-base font-bold text-[var(--color-charcoal-900)]">
+              Dívidas de vendedores
+            </h2>
+            <p className="text-sm text-[var(--color-charcoal-500)] mt-0.5">
+              Vendas em que o vendedor recebeu na mão <strong>acima da
+              comissão</strong> (autorização “pode ficar devendo”). A diferença
+              entra aqui no 1º check-in; quando ele devolver, marque como
+              acertada.
+              {pendingDebts.length > 0 && (
+                <>
+                  {' '}
+                  Em aberto:{' '}
+                  <strong className="text-[var(--color-charcoal-900)]">
+                    {PRICE.format(pendingDebtTotal / 100)}
+                  </strong>{' '}
+                  ({pendingDebts.length} reserva{pendingDebts.length === 1 ? '' : 's'}).
+                </>
+              )}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-[var(--color-charcoal-100)] bg-white overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-[var(--color-charcoal-50)] text-left text-[10px] uppercase tracking-[0.12em] text-[var(--color-charcoal-500)]">
+                  <tr>
+                    <th className="px-4 py-3 font-bold">Reserva</th>
+                    <th className="px-4 py-3 font-bold">Vendedor</th>
+                    <th className="px-4 py-3 font-bold">Deve</th>
+                    <th className="px-4 py-3 font-bold">Status</th>
+                    <th className="px-4 py-3 font-bold">Quando</th>
+                    <th className="px-4 py-3" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {debtRows.map((d) => {
+                    const seller = Array.isArray(d.seller) ? d.seller[0] : d.seller;
+                    const booking = Array.isArray(d.booking) ? d.booking[0] : d.booking;
+                    const open = d.status === 'pending';
+                    return (
+                      <tr key={d.id} className="border-t border-[var(--color-charcoal-100)]">
+                        <td className="px-4 py-3">
+                          {booking ? (
+                            <Link
+                              href={`/admin/reservas/${booking.booking_code}`}
+                              className="font-mono text-xs font-semibold text-[var(--color-red-600)] hover:underline"
+                            >
+                              {booking.booking_code}
+                            </Link>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-[var(--color-charcoal-900)]">
+                          {seller?.full_name ?? '—'}
+                        </td>
+                        <td className="px-4 py-3 font-semibold text-[var(--color-charcoal-900)]">
+                          {PRICE.format(d.amount_cents / 100)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-block rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                              open
+                                ? 'bg-amber-50 border-amber-200 text-amber-800'
+                                : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                            }`}
+                          >
+                            {open ? 'Em aberto' : 'Acertada'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-xs text-[var(--color-charcoal-500)]">
+                          {DATE_TIME.format(new Date(d.settled_at ?? d.created_at))}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {open && (
+                            <SettleDebtButton
+                              debtId={d.id}
+                              sellerName={seller?.full_name ?? 'vendedor'}
+                              amountLabel={PRICE.format(d.amount_cents / 100)}
+                            />
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

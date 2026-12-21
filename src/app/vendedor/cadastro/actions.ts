@@ -10,6 +10,7 @@ import {
   getDefaultNetoCents,
   validateInviteToken,
 } from '@/lib/seller-invites';
+import { SELLER_TERMS_VERSION } from '@/lib/seller-terms';
 
 export type SellerSignupResult =
   | { ok: true }
@@ -33,6 +34,8 @@ export async function sellerSelfSignupAction(input: {
   email: string;
   password: string;
   pixKey: string;
+  /** Aceite obrigatório do Termo do Vendedor (/vendedor/termos). */
+  termsAccepted: boolean;
   turnstileToken: string | null;
 }): Promise<SellerSignupResult> {
   const headersList = await headers();
@@ -68,6 +71,12 @@ export async function sellerSelfSignupAction(input: {
   }
   if (fullName.length < 3) return { ok: false, error: 'Nome muito curto' };
   if (phone.length < 8) return { ok: false, error: 'WhatsApp inválido — informe com DDD' };
+  if (!input.termsAccepted) {
+    return {
+      ok: false,
+      error: 'É preciso ler e aceitar o Termo do Vendedor pra concluir o cadastro.',
+    };
+  }
 
   const netoValueCents = await getDefaultNetoCents();
   const admin = createAdminClient();
@@ -95,6 +104,8 @@ export async function sellerSelfSignupAction(input: {
     phone,
     pix_key: input.pixKey.trim() || null,
     neto_value_cents: netoValueCents,
+    terms_accepted_at: new Date().toISOString(),
+    terms_version: SELLER_TERMS_VERSION,
   });
   if (insErr) {
     console.error('[sellerSelfSignupAction] insert error', insErr);

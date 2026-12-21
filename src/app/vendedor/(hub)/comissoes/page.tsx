@@ -55,15 +55,36 @@ export default async function VendedorComissoesPage() {
   // garante que o vendedor só vê os payouts dele; o join com bookings passa
   // pela RLS bookings_seller_select.
   const supabase = await createClient();
-  const { data } = await supabase
-    .from('seller_payouts')
-    .select(
-      'id, amount_cents, status, paid_method, sent_at, created_at, booking:bookings ( booking_code, passenger_count, schedule:tour_schedules ( departure_at ) )'
-    )
-    .order('created_at', { ascending: false })
-    .limit(200);
+  const [{ data }, { data: debtsData }] = await Promise.all([
+    supabase
+      .from('seller_payouts')
+      .select(
+        'id, amount_cents, status, paid_method, sent_at, created_at, booking:bookings ( booking_code, passenger_count, schedule:tour_schedules ( departure_at ) )'
+      )
+      .order('created_at', { ascending: false })
+      .limit(200),
+    // Dívidas (pagamento misto acima da comissão) — RLS
+    // seller_debts_seller_select: só as do próprio vendedor.
+    supabase
+      .from('seller_debts')
+      .select('id, amount_cents, status, created_at, booking:bookings ( booking_code )')
+      .order('created_at', { ascending: false })
+      .limit(100),
+  ]);
 
   const payouts = (data ?? []) as unknown as PayoutRow[];
+
+  type DebtRow = {
+    id: string;
+    amount_cents: number;
+    status: string;
+    created_at: string;
+    booking: { booking_code: string } | { booking_code: string }[] | null;
+  };
+  const openDebts = ((debtsData ?? []) as unknown as DebtRow[]).filter(
+    (d) => d.status === 'pending'
+  );
+  const openDebtCents = openDebts.reduce((acc, d) => acc + d.amount_cents, 0);
 
   const pendingCents = payouts
     .filter((p) => p.status === 'pending' || p.status === 'failed')
@@ -99,6 +120,38 @@ export default async function VendedorComissoesPage() {
           </p>
         </div>
       </section>
+
+      {/* Dívidas com a loja (recebeu na mão acima da comissão) */}
+      {openDebts.length > 0 && (
+        <section className="rounded-[28px] border border-[rgba(192,0,16,0.25)] bg-white p-5 space-y-2">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#C00010]">
+            Você deve à loja
+          </p>
+          <p className="text-xl font-bold tracking-tight text-[#141414]">
+            {PRICE.format(openDebtCents / 100)}
+          </p>
+          <ul className="space-y-1">
+            {openDebts.map((d) => {
+              const booking = Array.isArray(d.booking) ? d.booking[0] : d.booking;
+              return (
+                <li key={d.id} className="flex items-center justify-between text-xs">
+                  <span className="font-mono font-semibold text-[#141414]">
+                    {booking?.booking_code ?? '—'}
+                  </span>
+                  <span className="text-[#8A8A8A]">
+                    {PRICE.format(d.amount_cents / 100)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="text-[11px] leading-snug text-[#8A8A8A]">
+            Valor recebido na mão acima da sua comissão nessas vendas. Acerte
+            com a equipe Nautitour — some do app quando o operador marcar como
+            acertado.
+          </p>
+        </section>
+      )}
 
       {/* Lista */}
       {visible.length === 0 ? (

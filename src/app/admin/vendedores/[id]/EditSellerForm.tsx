@@ -21,6 +21,7 @@ export type SellerForEdit = {
   pix_key: string | null;
   ref_code: string | null;
   active: boolean;
+  can_owe: boolean;
 };
 
 export default function EditSellerForm({
@@ -43,6 +44,7 @@ export default function EditSellerForm({
   );
   const [pixKey, setPixKey] = useState(seller.pix_key ?? '');
   const [refCode, setRefCode] = useState(seller.ref_code ?? '');
+  const [canOwe, setCanOwe] = useState(seller.can_owe);
 
   function save() {
     setErr(null);
@@ -57,6 +59,7 @@ export default function EditSellerForm({
         netoValueCents,
         pixKey: pixKey || null,
         refCode: refCode.trim() ? refCode : undefined,
+        canOwe,
       });
       if (!res.ok) {
         setErr(res.error);
@@ -156,6 +159,26 @@ export default function EditSellerForm({
             vendedor. Se o código já for de outro vendedor, aparece
             “indisponível”.
           </p>
+        </div>
+        <div className="md:col-span-2">
+          <label className="flex items-start gap-2 text-sm text-[var(--color-charcoal-900)]">
+            <input
+              type="checkbox"
+              checked={canOwe}
+              onChange={(e) => setCanOwe(e.target.checked)}
+              className="mt-0.5"
+            />
+            <span>
+              <span className="font-semibold">Pode ficar devendo</span>
+              <span className="block text-[11px] text-[var(--color-charcoal-400)] mt-0.5">
+                Nas vendas com cobrança online (PIX agora / link), o vendedor
+                pode receber na mão <strong>acima da comissão</strong> dele — a
+                diferença entra como dívida com a loja no 1º check-in (acerto
+                em Comissões). Desligado, a parte na mão é limitada à
+                comissão.
+              </span>
+            </span>
+          </label>
         </div>
       </div>
 

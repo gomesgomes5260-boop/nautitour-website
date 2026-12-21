@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useEffect, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, Copy, Plus, QrCode, Trash2 } from 'lucide-react';
 import { createSellerBookingAction } from './actions';
@@ -48,12 +48,39 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
   ]);
   const [method, setMethod] = useState<'pix' | 'cash' | 'credit_card' | 'debit_card'>('pix');
   const [paidBRL, setPaidBRL] = useState('');
+  // Pagamento misto (modos PIX): parte que o vendedor recebeu NA MÃO agora —
+  // o PIX/link cobra só o restante. O teto é a comissão do vendedor, a menos
+  // que o operador tenha liberado "pode ficar devendo" (sellers.can_owe).
+  const [cashBRL, setCashBRL] = useState('');
   // Como cobrar: 'manual' (recebi na mão) | 'pix_now' (QR na tela) |
   // 'pix_link' (enviar link pro cliente — vale 2h). Os dois últimos criam a
   // reserva aguardando pagamento do TOTAL via Pagar.me.
   const [cobranca, setCobranca] = useState<'manual' | 'pix_now' | 'pix_link'>('manual');
   const [linkResult, setLinkResult] = useState<{ code: string; url: string } | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
+  // QR do LINK de pagamento (a URL /p/CODIGO, não o PIX): o cliente escaneia
+  // e abre a página pra pagar no próprio celular (pedido do dono, 21/dez).
+  // Guarda a URL junto do data-URI pra nunca mostrar QR de uma venda anterior.
+  const [linkQrFor, setLinkQrFor] = useState<{ url: string; uri: string } | null>(null);
+  const linkQr = linkResult && linkQrFor?.url === linkResult.url ? linkQrFor.uri : null;
+
+  useEffect(() => {
+    if (!linkResult) return;
+    let cancelled = false;
+    const { url } = linkResult;
+    import('qrcode').then((QRCode) =>
+      QRCode.toDataURL(url, { errorCorrectionLevel: 'M', margin: 1, width: 480 })
+        .then((uri) => {
+          if (!cancelled) setLinkQrFor({ url, uri });
+        })
+        .catch(() => {
+          // sem QR, o link copiável continua funcionando
+        })
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [linkResult]);
   const [needsPickup, setNeedsPickup] = useState(false);
   const [pickupAddress, setPickupAddress] = useState('');
   const [pickupRoom, setPickupRoom] = useState('');
@@ -76,9 +103,15 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
     setPassengers((prev) => prev.map((p, idx) => (idx === i ? { ...p, ...patch } : p)));
   }
 
+  const parseBRL = (v: string) => Math.round((Number(v.replace(',', '.')) || 0) * 100);
+  const cashCents = parseBRL(cashBRL);
+  const remainderCents =
+    totalCents != null ? Math.max(0, totalCents - cashCents) : null;
+
   function submit() {
     setErr(null);
-    const amountPaidCents = Math.round((Number(paidBRL.replace(',', '.')) || 0) * 100);
+    const amountPaidCents =
+      cobranca === 'manual' ? parseBRL(paidBRL) : cashCents;
     startTransition(async () => {
       const res = await createSellerBookingAction({
         scheduleId,
@@ -163,6 +196,25 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
             {linkCopied ? 'Copiado!' : 'Copiar'}
           </button>
         </div>
+
+        {linkQr && (
+          <div className="rounded-xl border border-[var(--color-charcoal-100)] bg-[var(--color-charcoal-50)] p-4 flex flex-col items-center gap-2">
+            {/* QR do LINK de pagamento: o cliente escaneia com a câmera e cai
+                na página /p/CODIGO pra pagar — não é o QR do PIX. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={linkQr}
+              alt="QR code do link de pagamento"
+              width={200}
+              height={200}
+              className="rounded-lg bg-white p-2"
+            />
+            <p className="text-[11px] text-center text-[var(--color-charcoal-500)] leading-snug">
+              <strong>QR do link de pagamento</strong> — o cliente escaneia com
+              a câmera e a página de pagamento abre no celular dele.
+            </p>
+          </div>
+        )}
         <div className="flex flex-wrap gap-2">
           <a
             href={`https://wa.me/?text=${encodeURIComponent(msg)}`}
@@ -176,7 +228,7 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
             href={`/p/${encodeURIComponent(linkResult.code)}`}
             className="rounded-xl border border-[var(--color-charcoal-200)] text-[var(--color-charcoal-700)] text-sm font-semibold py-2.5 px-5 hover:bg-[var(--color-charcoal-50)] transition-colors"
           >
-            Mostrar QR agora
+            Abrir página de pagamento
           </a>
           <button
             type="button"
@@ -195,7 +247,9 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
     customerName.trim().length >= 3 &&
     customerPhone.trim().length >= 8 &&
     filled.length > 0 &&
-    (!selected || filled.length <= selected.seatsAvailable);
+    (!selected || filled.length <= selected.seatsAvailable) &&
+    // Pagamento misto: precisa sobrar algo pro PIX cobrar.
+    !(cobranca !== 'manual' && totalCents != null && cashCents >= totalCents);
 
   return (
     <div className="rounded-2xl border border-[var(--color-charcoal-100)] bg-white p-6 space-y-6">
@@ -363,12 +417,69 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
             </div>
           </div>
         ) : (
-          <p className="text-xs text-[var(--color-charcoal-500)] leading-relaxed">
-            O cliente paga o <strong>valor total</strong> via PIX (Pagar.me). A
-            reserva fica aguardando por <strong>2 horas</strong> — se ninguém
-            pagar, ela expira sozinha e as vagas voltam. Pagou, confirmou:
-            comissão garantida no embarque.
-          </p>
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className={labelClass}>
+                  Recebido na mão agora (R$) — opcional
+                </label>
+                <input
+                  inputMode="decimal"
+                  value={cashBRL}
+                  onChange={(e) => setCashBRL(e.target.value)}
+                  className={inputClass}
+                  placeholder="0,00"
+                />
+              </div>
+              {cashCents > 0 && (
+                <div>
+                  <label className={labelClass}>Como recebeu essa parte</label>
+                  <select
+                    value={method}
+                    onChange={(e) => setMethod(e.target.value as typeof method)}
+                    className={inputClass}
+                  >
+                    <option value="pix">PIX</option>
+                    <option value="cash">Dinheiro</option>
+                    <option value="credit_card">Cartão de crédito</option>
+                    <option value="debit_card">Cartão de débito</option>
+                  </select>
+                </div>
+              )}
+            </div>
+            {cashCents > 0 && remainderCents != null && (
+              <p className="text-xs font-semibold text-[var(--color-charcoal-700)]">
+                O PIX vai cobrar o restante:{' '}
+                <strong className="text-[var(--color-charcoal-900)]">
+                  {PRICE.format(remainderCents / 100)}
+                </strong>{' '}
+                <span className="font-normal text-[var(--color-charcoal-500)]">
+                  (total {PRICE.format((totalCents as number) / 100)} −{' '}
+                  {PRICE.format(cashCents / 100)} na mão)
+                </span>
+              </p>
+            )}
+            {cashCents > 0 && remainderCents === 0 && (
+              <p className="text-xs text-[var(--color-red-700)]">
+                O valor na mão cobre o total — não sobra nada pro PIX. Use
+                &quot;Recebi na mão&quot;.
+              </p>
+            )}
+            <p className="text-xs text-[var(--color-charcoal-500)] leading-relaxed">
+              O cliente paga {cashCents > 0 ? 'o restante' : 'o valor total'}{' '}
+              via PIX (Pagar.me). A reserva fica aguardando por{' '}
+              <strong>2 horas</strong> — se ninguém pagar, ela expira sozinha e
+              as vagas voltam. Pagou, confirmou: comissão garantida no
+              embarque.
+              {cashCents > 0 && (
+                <>
+                  {' '}
+                  A parte na mão pode ir até a sua <strong>comissão</strong>;
+                  acima disso, só vendedores autorizados pelo operador.
+                </>
+              )}
+            </p>
+          </div>
         )}
       </div>
 

@@ -18,9 +18,11 @@ export type SellerBookingInput = {
   notes: string | null;
   /**
    * 'manual'   — recebeu na mão (comportamento clássico: confirmada direto)
-   * 'pix'      — cobrança do TOTAL via Pagar.me: reserva nasce
-   *              pending_payment com hold de 2h; o QR/link sai de
-   *              /p/[code]
+   * 'pix'      — cobrança via Pagar.me: reserva nasce pending_payment com
+   *              hold de 2h; o QR/link sai de /p/[code]. No modo pix,
+   *              amountPaidCents é a parte recebida NA MÃO agora (pagamento
+   *              misto) e o PIX cobra o restante. O teto é a comissão do
+   *              vendedor, a menos que sellers.can_owe esteja ligado.
    */
   chargeMode: 'manual' | 'pix';
 };
@@ -62,7 +64,7 @@ export async function createSellerBookingAction(
     p_customer_phone: input.customerPhone.trim(),
     p_customer_email: input.customerEmail?.trim() || undefined,
     p_passengers: passengers,
-    p_amount_paid_cents: chargeMode === 'pix' ? 0 : input.amountPaidCents,
+    p_amount_paid_cents: input.amountPaidCents,
     p_manual_payment_method: input.manualPaymentMethod,
     p_needs_pickup: input.needsPickup,
     p_pickup_address: input.pickupAddress?.trim() || undefined,
@@ -78,7 +80,11 @@ export async function createSellerBookingAction(
         ? 'Essa saída está esgotada.'
         : error.message.includes('not a seller')
           ? 'Sua conta não está habilitada como vendedor.'
-          : error.message;
+          : error.message.includes('cash exceeds commission')
+            ? 'O valor recebido na mão passa da sua comissão. Só vendedores autorizados pelo operador podem ficar devendo a diferença — fale com a equipe Nautitour.'
+            : error.message.includes('nothing left to charge online')
+              ? 'O valor na mão cobre o total da reserva — não sobra nada pra cobrar no PIX. Use a opção "Recebi na mão".'
+              : error.message;
     return { ok: false, error: msg };
   }
   const row = Array.isArray(data) ? data[0] : data;
@@ -107,7 +113,9 @@ export async function createSellerBookingAction(
         [
           'Pagamento',
           chargeMode === 'pix'
-            ? 'PIX via site (aguardando — hold de 2h)'
+            ? input.amountPaidCents > 0
+              ? `Misto: ${formatPriceCents(input.amountPaidCents)} na mão + restante no PIX via site (aguardando — hold de 2h)`
+              : 'PIX via site (aguardando — hold de 2h)'
             : `Sinal recebido: ${formatPriceCents(input.amountPaidCents)}`,
         ],
         ['Pickup', input.needsPickup ? (input.pickupAddress?.trim() || 'Sim') : null],

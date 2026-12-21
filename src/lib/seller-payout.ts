@@ -2,7 +2,10 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase/database.types';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { calcSellerPayoutCents } from '@/lib/seller-payout-calc';
+import {
+  calcSellerPayoutCents,
+  calcSellerSettlementCents,
+} from '@/lib/seller-payout-calc';
 import type { PayoutMethod } from '@/lib/payout-methods';
 
 type UserClient = SupabaseClient<Database>;
@@ -14,8 +17,8 @@ type UserClient = SupabaseClient<Database>;
 // implementações complementares (código no histórico do git, PR #93).
 
 export type PayoutResult =
-  | { status: 'pending'; amountCents: number }
-  | { status: 'skipped'; reason: string };
+  | { status: 'pending'; amountCents: number; debtCents?: number }
+  | { status: 'skipped'; reason: string; debtCents?: number };
 
 /**
  * Registra a comissão devida após o PRIMEIRO check-in de uma reserva de
@@ -39,7 +42,7 @@ export async function triggerSellerPayout(
       .from('bookings')
       .select(
         `
-        id, booking_code, total_cents, amount_paid_cents, seller_id,
+        id, booking_code, total_cents, amount_paid_cents, cash_in_hand_cents, seller_id,
         passengers:booking_passengers ( is_child ),
         seller:sellers ( id, full_name, neto_value_cents, pix_key )
         `
@@ -54,6 +57,7 @@ export async function triggerSellerPayout(
       booking_code: string;
       total_cents: number;
       amount_paid_cents: number;
+      cash_in_hand_cents: number | null;
       seller_id: string | null;
       passengers: { is_child: boolean }[] | null;
       seller:
@@ -69,13 +73,35 @@ export async function triggerSellerPayout(
 
     const childCount = (b.passengers ?? []).filter((p) => p.is_child).length;
     const fullCount = (b.passengers ?? []).length - childCount;
-    const amountCents = calcSellerPayoutCents({
-      netoValueCents: seller.neto_value_cents,
-      fullCount,
-      childCount,
-      totalCents: b.total_cents,
-      amountPaidCents: b.amount_paid_cents,
-    });
+
+    // Dois regimes (migration 052):
+    // - cash_in_hand_cents NULL  → venda manual clássica: comissão =
+    //   min(sinal, earns), sem dívida (fórmula original, intocada).
+    // - cash_in_hand_cents ≥ 0   → venda com cobrança online (pagamento
+    //   misto): o vendedor segurou essa parte na mão; a loja ainda deve
+    //   max(0, earns − na_mão) e, se ele segurou acima da comissão
+    //   (sellers.can_owe), ele deve max(0, na_mão − earns) à loja.
+    let amountCents: number;
+    let debtCents = 0;
+    if (b.cash_in_hand_cents !== null && b.cash_in_hand_cents !== undefined) {
+      const settlement = calcSellerSettlementCents({
+        netoValueCents: seller.neto_value_cents,
+        fullCount,
+        childCount,
+        totalCents: b.total_cents,
+        cashInHandCents: b.cash_in_hand_cents,
+      });
+      amountCents = settlement.payoutCents;
+      debtCents = settlement.debtCents;
+    } else {
+      amountCents = calcSellerPayoutCents({
+        netoValueCents: seller.neto_value_cents,
+        fullCount,
+        childCount,
+        totalCents: b.total_cents,
+        amountPaidCents: b.amount_paid_cents,
+      });
+    }
 
     // Claim atômico — perdedor da corrida não faz nada.
     const { data: claimed, error: claimErr } = await supabase.rpc('claim_seller_payout', {
@@ -92,22 +118,47 @@ export async function triggerSellerPayout(
     }
     if (!claimed) return { status: 'skipped', reason: 'already claimed' };
 
+    // Vendedor segurou acima da comissão → registra a dívida dele com a
+    // loja (claim atômico espelho; booking_id UNIQUE impede duplicação).
+    if (debtCents > 0) {
+      const { error: debtErr } = await supabase.rpc('claim_seller_debt', {
+        p_booking_id: b.id,
+        p_seller_id: seller.id,
+        p_amount_cents: debtCents,
+      });
+      if (debtErr) console.error('[seller-payout] debt claim error', debtErr);
+      const { error: devErr } = await admin.from('booking_events').insert({
+        booking_id: b.id,
+        kind: 'seller_debt_pending',
+        payload: { amount_cents: debtCents, cash_in_hand_cents: b.cash_in_hand_cents },
+      });
+      if (devErr) console.error('[seller-payout] event log error', devErr);
+    }
+
     if (amountCents <= 0) {
+      const note =
+        b.cash_in_hand_cents !== null && b.cash_in_hand_cents !== undefined
+          ? 'comissão já recebida na mão'
+          : 'comissão zero';
       await admin
         .from('seller_payouts')
-        .update({ status: 'skipped', error: 'comissão zero', updated_at: new Date().toISOString() })
+        .update({ status: 'skipped', error: note, updated_at: new Date().toISOString() })
         .eq('booking_id', b.id);
-      return { status: 'skipped', reason: 'comissão zero' };
+      return { status: 'skipped', reason: note, debtCents };
     }
 
     // Fica 'pending' — pagamento manual pelo admin em /admin/comissoes.
     const { error: evErr } = await admin.from('booking_events').insert({
       booking_id: b.id,
       kind: 'payout_pending',
-      payload: { amount_cents: amountCents, manual: true },
+      payload: {
+        amount_cents: amountCents,
+        manual: true,
+        cash_in_hand_cents: b.cash_in_hand_cents,
+      },
     });
     if (evErr) console.error('[seller-payout] event log error', evErr);
-    return { status: 'pending', amountCents };
+    return { status: 'pending', amountCents, debtCents };
   } catch (err) {
     // Barreira final: registro de comissão nunca derruba o check-in.
     console.error('[seller-payout] unexpected error', err);

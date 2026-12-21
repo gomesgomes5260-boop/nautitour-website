@@ -206,6 +206,8 @@ export async function updateSellerAction(input: {
   pixKey?: string | null;
   refCode?: string;
   active?: boolean;
+  /** Pode receber na mão acima da comissão e ficar devendo a diferença. */
+  canOwe?: boolean;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!input.id) return { ok: false, error: 'Vendedor inválido' };
 
@@ -229,6 +231,7 @@ export async function updateSellerAction(input: {
   if (input.phone !== undefined) patch.phone = input.phone?.trim() || null;
   if (input.pixKey !== undefined) patch.pix_key = input.pixKey?.trim() || null;
   if (input.active !== undefined) patch.active = input.active;
+  if (input.canOwe !== undefined) patch.can_owe = input.canOwe;
   if (input.refCode !== undefined) {
     const code = normalizeRefCode(input.refCode);
     if (!REF_CODE_RE.test(code)) {

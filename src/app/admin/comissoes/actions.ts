@@ -26,6 +26,36 @@ export async function markPayoutPaidAction(
   return result;
 }
 
+/**
+ * Marca uma dívida de vendedor (pagamento misto acima da comissão) como
+ * acertada. RPC settle_seller_debt é admin-gated e idempotente
+ * (pending → settled).
+ */
+export async function settleSellerDebtAction(
+  debtId: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!debtId) return { ok: false, error: 'Dívida inválida' };
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect('/login?redirect=/admin/comissoes');
+  if (!(await isAdminUser(user.id))) return { ok: false, error: 'Sem permissão' };
+
+  const { data: settled, error } = await supabase.rpc('settle_seller_debt', {
+    p_debt_id: debtId,
+  });
+  if (error) {
+    console.error('[settleSellerDebtAction]', error);
+    return { ok: false, error: error.message };
+  }
+  if (!settled) return { ok: false, error: 'Dívida já estava acertada (ou não existe).' };
+
+  revalidatePath('/admin/comissoes');
+  return { ok: true };
+}
+
 const RECEIPT_MIMES: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',

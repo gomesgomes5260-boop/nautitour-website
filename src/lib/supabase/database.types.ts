@@ -209,6 +209,7 @@ export type Database = {
         Row: {
           amount_paid_cents: number
           booking_code: string
+          cash_in_hand_cents: number | null
           checked_in_at: string | null
           checked_in_by: string | null
           confirmation_email_sent_at: string | null
@@ -239,6 +240,7 @@ export type Database = {
         Insert: {
           amount_paid_cents?: number
           booking_code?: string
+          cash_in_hand_cents?: number | null
           checked_in_at?: string | null
           checked_in_by?: string | null
           confirmation_email_sent_at?: string | null
@@ -268,6 +270,7 @@ export type Database = {
         Update: {
           amount_paid_cents?: number
           booking_code?: string
+          cash_in_hand_cents?: number | null
           checked_in_at?: string | null
           checked_in_by?: string | null
           confirmation_email_sent_at?: string | null
@@ -756,6 +759,58 @@ export type Database = {
           },
         ]
       }
+      seller_debts: {
+        Row: {
+          amount_cents: number
+          booking_id: string
+          created_at: string
+          id: string
+          notes: string | null
+          seller_id: string
+          settled_at: string | null
+          settled_by: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_cents: number
+          booking_id: string
+          created_at?: string
+          id?: string
+          notes?: string | null
+          seller_id: string
+          settled_at?: string | null
+          settled_by?: string | null
+          status?: string
+        }
+        Update: {
+          amount_cents?: number
+          booking_id?: string
+          created_at?: string
+          id?: string
+          notes?: string | null
+          seller_id?: string
+          settled_at?: string | null
+          settled_by?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "seller_debts_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: true
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "seller_debts_seller_id_fkey"
+            columns: ["seller_id"]
+            isOneToOne: false
+            referencedRelation: "sellers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       seller_invites: {
         Row: {
           created_at: string
@@ -877,6 +932,7 @@ export type Database = {
         Row: {
           active: boolean
           agency_id: string | null
+          can_owe: boolean
           created_at: string
           full_name: string
           id: string
@@ -885,6 +941,8 @@ export type Database = {
           pix_key: string | null
           ref_code: string | null
           role: string
+          terms_accepted_at: string | null
+          terms_version: string | null
           updated_at: string
           user_id: string
         }
@@ -892,6 +950,7 @@ export type Database = {
         Insert: {
           active?: boolean
           agency_id?: string | null
+          can_owe?: boolean
           created_at?: string
           full_name: string
           id?: string
@@ -900,12 +959,15 @@ export type Database = {
           pix_key?: string | null
           ref_code?: string | null
           role?: string
+          terms_accepted_at?: string | null
+          terms_version?: string | null
           updated_at?: string
           user_id: string
         }
         Update: {
           active?: boolean
           agency_id?: string | null
+          can_owe?: boolean
           created_at?: string
           full_name?: string
           id?: string
@@ -914,6 +976,8 @@ export type Database = {
           pix_key?: string | null
           ref_code?: string | null
           role?: string
+          terms_accepted_at?: string | null
+          terms_version?: string | null
           updated_at?: string
           user_id?: string
         }
@@ -1374,6 +1438,14 @@ export type Database = {
         Args: { p_reason: string; p_schedule_id: string }
         Returns: number
       }
+      claim_seller_debt: {
+        Args: {
+          p_amount_cents: number
+          p_booking_id: string
+          p_seller_id: string
+        }
+        Returns: boolean
+      }
       claim_seller_payout: {
         Args: {
           p_amount_cents: number
@@ -1571,6 +1643,7 @@ export type Database = {
         }[]
       }
       seller_id_for: { Args: { p_user_id: string }; Returns: string }
+      settle_seller_debt: { Args: { p_debt_id: string }; Returns: boolean }
       update_default_neto: {
         Args: { p_mode?: string; p_neto_cents: number }
         Returns: number
