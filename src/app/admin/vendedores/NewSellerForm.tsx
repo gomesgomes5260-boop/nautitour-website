@@ -13,9 +13,12 @@ const labelClass =
 export default function NewSellerForm({
   agencies,
   operators,
+  isOwner,
 }: {
   agencies: Array<{ id: string; full_name: string }>;
   operators: Array<{ userId: string; email: string }>;
+  /** Só o owner cria com neto diferente do padrão; operador cria no padrão. */
+  isOwner: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -236,16 +239,27 @@ export default function NewSellerForm({
                 )}
               </>
             )}
-            <div>
-              <label className={labelClass}>Neto por inteira (R$)</label>
-              <input
-                inputMode="decimal"
-                value={netoBRL}
-                onChange={(e) => setNetoBRL(e.target.value)}
-                className={inputClass}
-                placeholder="Ex.: 100,00 — meia paga metade"
-              />
-            </div>
+            {isOwner ? (
+              <div>
+                <label className={labelClass}>Neto por inteira (R$)</label>
+                <input
+                  inputMode="decimal"
+                  value={netoBRL}
+                  onChange={(e) => setNetoBRL(e.target.value)}
+                  className={inputClass}
+                  placeholder="Ex.: 100,00 — meia paga metade"
+                />
+              </div>
+            ) : (
+              <div>
+                <label className={labelClass}>Neto por inteira</label>
+                <p className="text-xs text-[var(--color-charcoal-500)] border border-dashed border-[var(--color-charcoal-200)] rounded-lg px-3 py-2.5">
+                  Entra com o <strong>neto padrão</strong> da loja. Pra mudar
+                  depois, salve a alteração no detalhe do vendedor — vira
+                  solicitação pro admin aprovar em Aprovações.
+                </p>
+              </div>
+            )}
             <div>
               <label className={labelClass}>Chave PIX (comissão)</label>
               <input

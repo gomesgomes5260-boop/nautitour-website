@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { createClient } from '@/lib/supabase/server';
+import { isOwnerUser } from '@/lib/admin';
 import { getOrRenewInvite, inviteUrlFor } from '@/lib/seller-invites';
 import Pagination from '@/components/Pagination';
 import NewSellerForm from './NewSellerForm';
@@ -73,6 +75,13 @@ export default async function AdminVendedoresPage({
     )
     .map((a) => ({ userId: a.user_id, email: a.email }));
 
+  // Owner cria com neto custom; operador cria no padrão (regra 21/dez).
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const isOwner = user ? await isOwnerUser(user.id) : false;
+
   // Link de cadastro (multiuso) — renova automaticamente se expirou/revogado.
   const invite = await getOrRenewInvite(null);
   const inviteUrl = inviteUrlFor(invite.token);
@@ -96,7 +105,7 @@ export default async function AdminVendedoresPage({
         uses={invite.uses}
       />
 
-      <NewSellerForm agencies={agencies ?? []} operators={operators} />
+      <NewSellerForm agencies={agencies ?? []} operators={operators} isOwner={isOwner} />
 
       <div className="rounded-2xl border border-[var(--color-charcoal-100)] bg-white overflow-hidden">
         <div className="overflow-x-auto">
