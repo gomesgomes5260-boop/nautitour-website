@@ -27,9 +27,17 @@ export type SellerForEdit = {
 export default function EditSellerForm({
   seller,
   agencies,
+  isOwner,
+  pendingNetoRequest,
 }: {
   seller: SellerForEdit;
   agencies: Array<{ id: string; full_name: string }>;
+  /** Owner muda o neto direto; operador só abre solicitação. */
+  isOwner: boolean;
+  pendingNetoRequest: {
+    requestedNetoCents: number;
+    requestedByName: string;
+  } | null;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -65,7 +73,11 @@ export default function EditSellerForm({
         setErr(res.error);
         return;
       }
-      setOk('Alterações salvas.');
+      setOk(
+        res.netoRequested
+          ? 'Alterações salvas. A mudança de neto virou SOLICITAÇÃO — aguarda aprovação do admin em Aprovações.'
+          : 'Alterações salvas.'
+      );
       router.refresh();
     });
   }
@@ -135,7 +147,29 @@ export default function EditSellerForm({
           <p className="text-[11px] text-[var(--color-charcoal-400)] mt-1">
             Valor devido à empresa por passageiro inteira. Meia paga metade.
             Comissão do vendedor = total da venda − neto.
+            {!isOwner && (
+              <>
+                {' '}
+                <strong className="text-amber-700">
+                  Mudar o neto precisa de aprovação do admin
+                </strong>{' '}
+                — ao salvar um valor diferente, vai uma solicitação pra aba
+                Aprovações.
+              </>
+            )}
           </p>
+          {pendingNetoRequest && (
+            <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-2">
+              Solicitação pendente: mudar pra{' '}
+              <strong>
+                {(pendingNetoRequest.requestedNetoCents / 100)
+                  .toFixed(2)
+                  .replace('.', ',')}
+              </strong>{' '}
+              (pedido de {pendingNetoRequest.requestedByName}) — aguardando o
+              admin em Aprovações.
+            </p>
+          )}
         </div>
         <div>
           <label className={labelClass}>Chave PIX (comissão)</label>

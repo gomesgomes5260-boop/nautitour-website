@@ -842,6 +842,63 @@ export type Database = {
         }
         Relationships: []
       }
+      seller_neto_requests: {
+        Row: {
+          created_at: string
+          current_neto_cents: number
+          decided_at: string | null
+          decided_by: string | null
+          decided_by_name: string | null
+          decision_note: string | null
+          id: string
+          reason: string | null
+          requested_by: string
+          requested_by_name: string
+          requested_neto_cents: number
+          seller_id: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          current_neto_cents: number
+          decided_at?: string | null
+          decided_by?: string | null
+          decided_by_name?: string | null
+          decision_note?: string | null
+          id?: string
+          reason?: string | null
+          requested_by: string
+          requested_by_name: string
+          requested_neto_cents: number
+          seller_id: string
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          current_neto_cents?: number
+          decided_at?: string | null
+          decided_by?: string | null
+          decided_by_name?: string | null
+          decision_note?: string | null
+          id?: string
+          reason?: string | null
+          requested_by?: string
+          requested_by_name?: string
+          requested_neto_cents?: number
+          seller_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "seller_neto_requests_seller_id_fkey"
+            columns: ["seller_id"]
+            isOneToOne: false
+            referencedRelation: "sellers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       seller_payouts: {
         Row: {
           amount_cents: number

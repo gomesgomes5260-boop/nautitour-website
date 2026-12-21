@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { isAdminUser } from '@/lib/admin';
+import { isAdminUser, isOwnerUser } from '@/lib/admin';
 import { REF_CODE_RE, normalizeRefCode } from '@/lib/seller-ref';
 import { rotateInvite } from '@/lib/seller-invites';
 import type { Database } from '@/lib/supabase/database.types';
@@ -24,6 +24,18 @@ async function requireAdmin() {
 }
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+/** Nome legível do membro do staff (metadata do auth, senão o e-mail). */
+async function staffDisplayName(userId: string): Promise<string> {
+  try {
+    const c = createAdminClient();
+    const { data } = await c.auth.admin.getUserById(userId);
+    const meta = data?.user?.user_metadata as { full_name?: string } | undefined;
+    return meta?.full_name?.trim() || data?.user?.email || 'Operador';
+  } catch {
+    return 'Operador';
+  }
+}
 
 /** Revoga o convite de cadastro atual e gera um novo imediatamente. */
 export async function rotateInviteAction(): Promise<
@@ -82,8 +94,17 @@ export async function createSellerAction(input: {
     if (agencyErr) return { ok: false, error: agencyErr };
   }
 
-  await requireAdmin();
+  const creator = await requireAdmin();
   const c = createAdminClient();
+
+  // Regra do dono (21/dez): todo vendedor ENTRA com o neto padrão da loja.
+  // Só o owner pode criar já com outro valor; operador cria no padrão e, se
+  // precisar mudar, abre solicitação (aprovada em /admin/aprovacoes).
+  let netoValueCents = input.netoValueCents;
+  if (!(await isOwnerUser(creator.id))) {
+    const { getDefaultNetoCents } = await import('@/lib/seller-invites');
+    netoValueCents = await getDefaultNetoCents();
+  }
 
   // Cria a conta de auth com senha temporária definida pelo admin.
   // O vendedor troca depois via /esqueci-senha se quiser.
@@ -109,7 +130,7 @@ export async function createSellerAction(input: {
       agency_id: agencyId,
       full_name: fullName,
       phone: input.phone?.trim() || null,
-      neto_value_cents: input.netoValueCents,
+      neto_value_cents: netoValueCents,
       pix_key: input.pixKey?.trim() || null,
     })
     .select('id')
@@ -149,8 +170,16 @@ export async function linkOperatorAsSellerAction(input: {
     return { ok: false, error: 'Valor neto inválido' };
   }
 
-  await requireAdmin();
+  const creator = await requireAdmin();
   const c = createAdminClient();
+
+  // Mesma regra do createSellerAction: operador vincula com o neto padrão;
+  // só o owner define outro valor de cara.
+  let netoValueCents = input.netoValueCents;
+  if (!(await isOwnerUser(creator.id))) {
+    const { getDefaultNetoCents } = await import('@/lib/seller-invites');
+    netoValueCents = await getDefaultNetoCents();
+  }
 
   // Só conta que está em `admins` pode ser vinculada por aqui — evita
   // transformar conta de cliente em vendedor sem querer.
@@ -183,7 +212,7 @@ export async function linkOperatorAsSellerAction(input: {
       agency_id: null,
       full_name: fullName,
       phone: input.phone?.trim() || null,
-      neto_value_cents: input.netoValueCents,
+      neto_value_cents: netoValueCents,
       pix_key: input.pixKey?.trim() || null,
     })
     .select('id')
@@ -208,15 +237,18 @@ export async function updateSellerAction(input: {
   active?: boolean;
   /** Pode receber na mão acima da comissão e ficar devendo a diferença. */
   canOwe?: boolean;
-}): Promise<{ ok: true } | { ok: false; error: string }> {
+}): Promise<
+  | { ok: true; netoRequested?: boolean }
+  | { ok: false; error: string }
+> {
   if (!input.id) return { ok: false, error: 'Vendedor inválido' };
 
-  await requireAdmin();
+  const user = await requireAdmin();
   const c = createAdminClient();
 
   const { data: current } = await c
     .from('sellers')
-    .select('id, role')
+    .select('id, role, neto_value_cents')
     .eq('id', input.id)
     .maybeSingle();
   if (!current) return { ok: false, error: 'Vendedor não encontrado' };
@@ -242,11 +274,47 @@ export async function updateSellerAction(input: {
     }
     patch.ref_code = code;
   }
-  if (input.netoValueCents !== undefined) {
+  // Mudança de valor neto (regra do dono, 21/dez): operador NÃO muda direto —
+  // vira solicitação em seller_neto_requests, aguardando aprovação do admin
+  // (owner). O owner mudando aqui JÁ É a autorização: aplica na hora.
+  let netoRequested = false;
+  if (
+    input.netoValueCents !== undefined &&
+    input.netoValueCents !== current.neto_value_cents
+  ) {
     if (!Number.isInteger(input.netoValueCents) || input.netoValueCents < 0) {
       return { ok: false, error: 'Valor neto inválido' };
     }
-    patch.neto_value_cents = input.netoValueCents;
+    if (await isOwnerUser(user.id)) {
+      patch.neto_value_cents = input.netoValueCents;
+    } else {
+      const requesterName = await staffDisplayName(user.id);
+      // No máximo 1 pendente por vendedor: a nova solicitação substitui.
+      const { data: existing } = await c
+        .from('seller_neto_requests')
+        .select('id')
+        .eq('seller_id', input.id)
+        .eq('status', 'pending')
+        .maybeSingle();
+      const row = {
+        seller_id: input.id,
+        requested_by: user.id,
+        requested_by_name: requesterName,
+        current_neto_cents: current.neto_value_cents,
+        requested_neto_cents: input.netoValueCents,
+        status: 'pending',
+        created_at: new Date().toISOString(),
+      };
+      const { error: reqErr } = existing
+        ? await c.from('seller_neto_requests').update(row).eq('id', existing.id)
+        : await c.from('seller_neto_requests').insert(row);
+      if (reqErr) {
+        console.error('[updateSellerAction] neto request error', reqErr);
+        return { ok: false, error: 'Falha ao registrar a solicitação de neto.' };
+      }
+      netoRequested = true;
+      revalidatePath('/admin/aprovacoes');
+    }
   }
   if (input.agencyId !== undefined) {
     if (current.role === 'agency' && input.agencyId) {
@@ -274,7 +342,7 @@ export async function updateSellerAction(input: {
 
   revalidatePath('/admin/vendedores');
   revalidatePath(`/admin/vendedores/${input.id}`);
-  return { ok: true };
+  return { ok: true, netoRequested };
 }
 
 export async function exportSellerReportXlsxAction(filters: {
