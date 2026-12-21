@@ -106,7 +106,7 @@ export default function HeroSection() {
             />
             <TourCard
               href="/passeio-lancha"
-              title="Lancha Privativa 3h"
+              title="Lancha Privativa 4h"
               meta="Saída flexível · até 8 pessoas · roteiro custom"
               priceFrom={LANCHA_PRICE_FROM}
               imgSrc="https://hpinfkvfzezuizmeqsfm.supabase.co/storage/v1/object/public/site-images/misc/seq-0002-close-b73acd05.webp"

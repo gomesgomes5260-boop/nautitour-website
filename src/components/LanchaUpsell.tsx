@@ -69,7 +69,7 @@ export default function LanchaUpsell() {
             <p className="text-white text-sm sm:text-base mt-5">
               A partir de{' '}
               <strong className="text-[var(--color-red-300)] text-lg">{LANCHA_PRICE_FROM}</strong>{' '}
-              pelo barco
+              pelo barco · R$ 500/hora, mínimo de 4 horas
             </p>
 
             <WhatsAppLeadLink
