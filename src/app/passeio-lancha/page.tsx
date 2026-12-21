@@ -250,13 +250,14 @@ export default async function PasseioLanchaPage() {
                       Privativo
                     </span>
                     <p className="text-[10px] font-bold tracking-[0.1em] uppercase text-[var(--color-charcoal-500)] mb-0.5">
-                      Preço fixo do barco
+                      A partir de
                     </p>
                     <p className="font-sans text-2xl sm:text-3xl font-black text-[var(--color-red-600)] leading-tight">
                       {formatPrice(tour.base_price_cents) ?? 'Sob consulta'}
                     </p>
                     <p className="text-xs sm:text-sm text-[var(--color-charcoal-500)] mt-1">
-                      Consulta pelo WhatsApp — pagamento direto na loja
+                      R$ 500 por hora · aluguel mínimo de 4 horas. Consulta
+                      pelo WhatsApp — pagamento direto na loja.
                     </p>
                   </div>
                   <div className="p-5 sm:p-6">
