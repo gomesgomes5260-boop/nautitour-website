@@ -13,6 +13,7 @@ export default function CadastroForm({ token }: { token: string }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [pixKey, setPixKey] = useState('');
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -35,6 +36,7 @@ export default function CadastroForm({ token }: { token: string }) {
         email,
         password,
         pixKey,
+        termsAccepted,
         turnstileToken,
       });
       if (!result.ok) {
@@ -132,6 +134,29 @@ export default function CadastroForm({ token }: { token: string }) {
           className={inputClass}
           placeholder="CPF, celular, e-mail ou chave aleatória"
         />
+      </label>
+
+      <label className="flex items-start gap-2.5 text-sm text-[var(--color-charcoal-700)]">
+        <input
+          type="checkbox"
+          required
+          checked={termsAccepted}
+          onChange={(e) => setTermsAccepted(e.target.checked)}
+          className="mt-0.5"
+        />
+        <span>
+          Li e aceito o{' '}
+          <a
+            href="/vendedor/termos"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold text-[var(--color-red-600)] underline"
+          >
+            Termo do Vendedor Parceiro
+          </a>{' '}
+          — trabalho como autônomo, sem vínculo empregatício, e os impostos
+          sobre a minha comissão são responsabilidade minha.
+        </span>
       </label>
 
       <TurnstileWidget onToken={onToken} action="seller-signup" />

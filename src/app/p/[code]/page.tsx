@@ -47,7 +47,7 @@ export default async function PagarPage({
   const { data: booking } = await admin
     .from('bookings')
     .select(
-      `id, booking_code, status, total_cents, passenger_count, expires_at, seller_id,
+      `id, booking_code, status, total_cents, amount_paid_cents, passenger_count, expires_at, seller_id,
        tour:tours ( name ),
        schedule:tour_schedules ( departure_at ),
        customer:customers ( full_name )`
@@ -62,6 +62,7 @@ export default async function PagarPage({
     booking_code: string;
     status: string;
     total_cents: number;
+    amount_paid_cents: number;
     passenger_count: number;
     expires_at: string | null;
     seller_id: string | null;
@@ -84,6 +85,11 @@ export default async function PagarPage({
   const firstName = (customer?.full_name ?? '').split(' ')[0] || null;
 
   const paid = b.status === 'confirmed' || b.status === 'completed';
+  // Pagamento misto: parte já recebida na mão pelo vendedor — o PIX cobra o
+  // restante. amount_paid_cents vira "total" quando a reserva confirma
+  // (confirm_booking_payment_v2), então só vale enquanto pending_payment.
+  const paidInHandCents = b.status === 'pending_payment' ? (b.amount_paid_cents ?? 0) : 0;
+  const chargeCents = Math.max(0, b.total_cents - paidInHandCents);
   const payable =
     b.status === 'pending_payment' &&
     b.expires_at != null &&
@@ -148,9 +154,24 @@ export default async function PagarPage({
                 {b.passenger_count} passageiro
                 {b.passenger_count === 1 ? '' : 's'}
               </p>
-              <p className="pt-1 text-2xl font-black text-[var(--color-charcoal-900)]">
-                {PRICE.format(b.total_cents / 100)}
-              </p>
+              {paidInHandCents > 0 ? (
+                <div className="pt-1 space-y-0.5">
+                  <p className="text-2xl font-black text-[var(--color-charcoal-900)]">
+                    {PRICE.format(chargeCents / 100)}
+                    <span className="ml-2 text-sm font-semibold text-[var(--color-charcoal-500)]">
+                      no PIX
+                    </span>
+                  </p>
+                  <p className="text-xs text-[var(--color-charcoal-500)]">
+                    Total {PRICE.format(b.total_cents / 100)} · já pago com o
+                    vendedor: {PRICE.format(paidInHandCents / 100)}
+                  </p>
+                </div>
+              ) : (
+                <p className="pt-1 text-2xl font-black text-[var(--color-charcoal-900)]">
+                  {PRICE.format(b.total_cents / 100)}
+                </p>
+              )}
             </div>
 
             <PixPay

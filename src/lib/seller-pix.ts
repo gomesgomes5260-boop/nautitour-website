@@ -27,6 +27,10 @@ export type SellerPixResult =
       /** fim do hold da reserva (ISO) — o PIX vale até aqui */
       holdExpiresAt: string;
       totalCents: number;
+      /** parte recebida na mão pelo vendedor (pagamento misto, migration 052) */
+      amountPaidCents: number;
+      /** valor efetivamente cobrado neste PIX (total − na mão) */
+      chargeCents: number;
     }
   | { ok: false; error: string };
 
@@ -42,7 +46,7 @@ export async function ensurePixForSellerBooking(
   const { data: booking, error } = await admin
     .from('bookings')
     .select(
-      'id, booking_code, status, total_cents, customer_id, tour_id, expires_at, seller_id'
+      'id, booking_code, status, total_cents, amount_paid_cents, customer_id, tour_id, expires_at, seller_id'
     )
     .eq('booking_code', code)
     .maybeSingle();
@@ -78,6 +82,16 @@ export async function ensurePixForSellerBooking(
     };
   }
 
+  // Pagamento misto (migration 052): o vendedor pode ter recebido parte na
+  // mão — o PIX cobra só o RESTANTE (total − amount_paid_cents).
+  const paidCents = booking.amount_paid_cents ?? 0;
+  const chargeCents = booking.total_cents - paidCents;
+  if (chargeCents <= 0) {
+    // seller_create_booking bloqueia in_hand >= total no modo pix, então
+    // isso só acontece se alguém mexeu no banco por fora.
+    return { ok: false, error: 'Não há valor restante a cobrar nesta reserva.' };
+  }
+
   // PIX vale até o fim do hold (2h), com piso de 60s e teto de 2h.
   const remainingSeconds = Math.floor(
     (new Date(booking.expires_at).getTime() - Date.now()) / 1000
@@ -88,8 +102,11 @@ export async function ensurePixForSellerBooking(
     const order = await createPixOrder({
       bookingId: booking.id,
       bookingCode: booking.booking_code,
-      amountCents: booking.total_cents,
-      description: `${tour.name} — ${booking.booking_code}`,
+      amountCents: chargeCents,
+      description:
+        paidCents > 0
+          ? `${tour.name} — ${booking.booking_code} (restante)`
+          : `${tour.name} — ${booking.booking_code}`,
       customer: {
         name: customer.full_name ?? customer.email,
         email: customer.email,
@@ -109,6 +126,8 @@ export async function ensurePixForSellerBooking(
       qrCodeUrl: tx.qr_code_url,
       holdExpiresAt: booking.expires_at,
       totalCents: booking.total_cents,
+      amountPaidCents: paidCents,
+      chargeCents,
     };
   } catch (err) {
     console.error('[ensurePixForSellerBooking] error', err);
