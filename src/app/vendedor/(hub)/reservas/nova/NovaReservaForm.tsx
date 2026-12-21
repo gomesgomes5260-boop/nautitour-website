@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useEffect, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, Copy, Plus, QrCode, Trash2 } from 'lucide-react';
 import { createSellerBookingAction } from './actions';
@@ -54,6 +54,29 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
   const [cobranca, setCobranca] = useState<'manual' | 'pix_now' | 'pix_link'>('manual');
   const [linkResult, setLinkResult] = useState<{ code: string; url: string } | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
+  // QR do LINK de pagamento (a URL /p/CODIGO, não o PIX): o cliente escaneia
+  // e abre a página pra pagar no próprio celular (pedido do dono, 21/dez).
+  // Guarda a URL junto do data-URI pra nunca mostrar QR de uma venda anterior.
+  const [linkQrFor, setLinkQrFor] = useState<{ url: string; uri: string } | null>(null);
+  const linkQr = linkResult && linkQrFor?.url === linkResult.url ? linkQrFor.uri : null;
+
+  useEffect(() => {
+    if (!linkResult) return;
+    let cancelled = false;
+    const { url } = linkResult;
+    import('qrcode').then((QRCode) =>
+      QRCode.toDataURL(url, { errorCorrectionLevel: 'M', margin: 1, width: 480 })
+        .then((uri) => {
+          if (!cancelled) setLinkQrFor({ url, uri });
+        })
+        .catch(() => {
+          // sem QR, o link copiável continua funcionando
+        })
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [linkResult]);
   const [needsPickup, setNeedsPickup] = useState(false);
   const [pickupAddress, setPickupAddress] = useState('');
   const [pickupRoom, setPickupRoom] = useState('');
@@ -163,6 +186,25 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
             {linkCopied ? 'Copiado!' : 'Copiar'}
           </button>
         </div>
+
+        {linkQr && (
+          <div className="rounded-xl border border-[var(--color-charcoal-100)] bg-[var(--color-charcoal-50)] p-4 flex flex-col items-center gap-2">
+            {/* QR do LINK de pagamento: o cliente escaneia com a câmera e cai
+                na página /p/CODIGO pra pagar — não é o QR do PIX. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={linkQr}
+              alt="QR code do link de pagamento"
+              width={200}
+              height={200}
+              className="rounded-lg bg-white p-2"
+            />
+            <p className="text-[11px] text-center text-[var(--color-charcoal-500)] leading-snug">
+              <strong>QR do link de pagamento</strong> — o cliente escaneia com
+              a câmera e a página de pagamento abre no celular dele.
+            </p>
+          </div>
+        )}
         <div className="flex flex-wrap gap-2">
           <a
             href={`https://wa.me/?text=${encodeURIComponent(msg)}`}
@@ -176,7 +218,7 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
             href={`/p/${encodeURIComponent(linkResult.code)}`}
             className="rounded-xl border border-[var(--color-charcoal-200)] text-[var(--color-charcoal-700)] text-sm font-semibold py-2.5 px-5 hover:bg-[var(--color-charcoal-50)] transition-colors"
           >
-            Mostrar QR agora
+            Abrir página de pagamento
           </a>
           <button
             type="button"
