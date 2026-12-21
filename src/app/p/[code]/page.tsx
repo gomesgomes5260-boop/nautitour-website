@@ -131,9 +131,10 @@ export default async function PagarPage({
               Este link de pagamento expirou
             </h1>
             <p className="text-sm text-[var(--color-charcoal-600)] leading-relaxed">
-              A vaga era guardada por 2 horas e o prazo acabou (ou a reserva
-              foi cancelada). Fale com seu vendedor para fazer uma nova
-              reserva — leva um minutinho.
+              A vaga fica guardada por 1 hora (30 minutos quando o passeio é
+              no mesmo dia) e o prazo acabou — ou a reserva foi cancelada.
+              Fale com seu vendedor para fazer uma nova reserva — leva um
+              minutinho.
             </p>
           </div>
         ) : (

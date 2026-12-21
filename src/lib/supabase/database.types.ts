@@ -175,6 +175,8 @@ export type Database = {
           full_name: string
           id: string
           is_child: boolean
+          is_free: boolean
+          is_placeholder: boolean
         }
         ComputedFields: never
         Insert: {
@@ -185,6 +187,8 @@ export type Database = {
           full_name: string
           id?: string
           is_child?: boolean
+          is_free?: boolean
+          is_placeholder?: boolean
         }
         Update: {
           birth_date?: string | null
@@ -194,6 +198,8 @@ export type Database = {
           full_name?: string
           id?: string
           is_child?: boolean
+          is_free?: boolean
+          is_placeholder?: boolean
         }
         Relationships: [
           {
@@ -990,6 +996,7 @@ export type Database = {
           active: boolean
           agency_id: string | null
           can_owe: boolean
+          can_request_pickup: boolean
           created_at: string
           full_name: string
           id: string
@@ -1008,6 +1015,7 @@ export type Database = {
           active?: boolean
           agency_id?: string | null
           can_owe?: boolean
+          can_request_pickup?: boolean
           created_at?: string
           full_name: string
           id?: string
@@ -1025,6 +1033,7 @@ export type Database = {
           active?: boolean
           agency_id?: string | null
           can_owe?: boolean
+          can_request_pickup?: boolean
           created_at?: string
           full_name?: string
           id?: string

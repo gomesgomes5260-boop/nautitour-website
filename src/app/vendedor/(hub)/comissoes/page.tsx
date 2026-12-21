@@ -36,6 +36,11 @@ type PayoutRow = {
     | null;
 };
 
+/** chave YYYY-MM-DD do instante t no fuso de Búzios (UTC-3 fixo) */
+function brtDayKey(t: number): string {
+  return new Date(t - BRT_MS).toISOString().slice(0, 10);
+}
+
 function chipFor(p: PayoutRow): { label: string; cls: string } {
   if (p.status === 'sent') {
     const method = isPayoutMethod(p.paid_method) ? PAYOUT_METHOD_LABEL[p.paid_method] : null;
@@ -45,6 +50,17 @@ function chipFor(p: PayoutRow): { label: string; cls: string } {
     };
   }
   if (p.status === 'pending' || p.status === 'failed') {
+    // Comissão registrada HOJE (fuso de Búzios) ainda está no apanhado do
+    // dia, que fecha às 18h — só depois disso ela vira "A receber".
+    const now = Date.now();
+    const registeredToday = brtDayKey(new Date(p.created_at).getTime()) === brtDayKey(now);
+    const brtHour = new Date(now - BRT_MS).getUTCHours();
+    if (registeredToday && brtHour < 18) {
+      return {
+        label: 'Em apuração · fecha 18h',
+        cls: 'bg-[rgba(200,146,27,0.13)] text-[#8A5F14]',
+      };
+    }
     return { label: 'A receber', cls: 'bg-[rgba(200,146,27,0.13)] text-[#8A5F14]' };
   }
   return { label: 'Sem comissão', cls: 'bg-[#EFEFED] text-[#8A8A8A]' };
@@ -202,7 +218,9 @@ export default async function VendedorComissoesPage() {
       )}
 
       <p className="px-2 text-center text-[11px] text-[#8A8A8A]">
-        A comissão nasce quando o cliente embarca (check-in).
+        A comissão nasce quando o cliente embarca (check-in). O apanhado do
+        dia fecha às 18h — depois disso a comissão do passeio aparece como a
+        receber.
       </p>
     </div>
   );

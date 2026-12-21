@@ -40,7 +40,7 @@ export default async function VendedorReservasPage({
   const { data: bookings, count } = await supabase
     .from('bookings')
     .select(
-      'id, booking_code, status, passenger_count, total_cents, amount_paid_cents, created_at, schedule:tour_schedules ( departure_at ), tour:tours ( name ), passengers:booking_passengers ( full_name )',
+      'id, booking_code, status, passenger_count, total_cents, amount_paid_cents, created_at, schedule:tour_schedules ( departure_at ), tour:tours ( name ), passengers:booking_passengers ( full_name, is_placeholder )',
       { count: 'exact' }
     )
     .not('seller_id', 'is', null)
@@ -57,7 +57,7 @@ export default async function VendedorReservasPage({
     created_at: string;
     schedule: { departure_at: string } | { departure_at: string }[] | null;
     tour: { name: string } | { name: string }[] | null;
-    passengers: { full_name: string }[] | null;
+    passengers: { full_name: string; is_placeholder: boolean }[] | null;
   };
   const rows = (bookings ?? []) as unknown as Row[];
   const totalItems = count ?? rows.length;
@@ -85,7 +85,12 @@ export default async function VendedorReservasPage({
               cls: 'bg-[#EFEFED] text-[#8A8A8A]',
             };
             const cliente =
-              b.passengers?.[0]?.full_name?.trim() || `Reserva ${b.booking_code}`;
+              b.passengers?.find((p) => !p.is_placeholder)?.full_name?.trim() ||
+              `Reserva ${b.booking_code}`;
+            const hasPendingNames =
+              b.status !== 'cancelled' &&
+              b.status !== 'refunded' &&
+              (b.passengers ?? []).some((p) => p.is_placeholder);
             const detail = schedule?.departure_at
               ? `Saída ${TIME.format(d)} · ${b.passenger_count} pax`
               : `${b.passenger_count} pax`;
@@ -120,6 +125,11 @@ export default async function VendedorReservasPage({
                     >
                       {chip.label}
                     </span>
+                    {hasPendingNames && (
+                      <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                        nomes pendentes
+                      </span>
+                    )}
                   </span>
                 </Link>
               </li>

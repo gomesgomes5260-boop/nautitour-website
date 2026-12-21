@@ -211,6 +211,12 @@ export default function Scanner() {
                   {booking.pickupRoom && ` · quarto ${booking.pickupRoom}`}
                 </div>
               )}
+              {booking.pendingNames > 0 && (
+                <div className="rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold p-2.5">
+                  Faltam {booking.pendingNames} nome
+                  {booking.pendingNames === 1 ? '' : 's'} — embarque bloqueado
+                </div>
+              )}
             </dl>
           </div>
 

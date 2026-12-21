@@ -16,7 +16,9 @@ export type ScheduleOption = {
   unitPriceCents: number | null;
 };
 
-type Passenger = { full_name: string; is_child: boolean };
+// Categorias: inteira | meia (6–10 anos, paga metade) | free (até 5 anos,
+// não paga e não entra na comissão — migration 055).
+type Passenger = { full_name: string; is_child: boolean; is_free: boolean };
 
 const PRICE = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -34,7 +36,17 @@ const inputClass =
 
 const labelClass = 'block text-xs font-semibold text-[var(--color-charcoal-500)] mb-1';
 
-export default function NovaReservaForm({ schedules }: { schedules: ScheduleOption[] }) {
+export default function NovaReservaForm({
+  schedules,
+  isStaff,
+  canPickup,
+}: {
+  schedules: ScheduleOption[];
+  /** Equipe (admins): pode lançar sem sinal e "pago total na loja". */
+  isStaff: boolean;
+  /** Pega nas pousadas — o operador habilita por vendedor. */
+  canPickup: boolean;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [err, setErr] = useState<string | null>(null);
@@ -44,8 +56,14 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [passengers, setPassengers] = useState<Passenger[]>([
-    { full_name: '', is_child: false },
+    { full_name: '', is_child: false, is_free: false },
   ]);
+  // Voucher por quantidade: lança só as quantidades e o CLIENTE completa os
+  // nomes pelo link do ticket (o check-in bloqueia até completar).
+  const [nomesDepois, setNomesDepois] = useState(false);
+  const [qtdInteiras, setQtdInteiras] = useState('');
+  const [qtdMeias, setQtdMeias] = useState('');
+  const [qtdFree, setQtdFree] = useState('');
   const [method, setMethod] = useState<'pix' | 'cash' | 'credit_card' | 'debit_card'>('pix');
   const [paidBRL, setPaidBRL] = useState('');
   // Pagamento misto (modos PIX): parte que o vendedor recebeu NA MÃO agora —
@@ -53,7 +71,8 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
   // que o operador tenha liberado "pode ficar devendo" (sellers.can_owe).
   const [cashBRL, setCashBRL] = useState('');
   // Como cobrar: 'manual' (recebi na mão) | 'pix_now' (QR na tela) |
-  // 'pix_link' (enviar link pro cliente — vale 2h). Os dois últimos criam a
+  // 'pix_link' (enviar link pro cliente — vale 1h; 30 min se o passeio é hoje).
+  // Os dois últimos criam a
   // reserva aguardando pagamento do TOTAL via Pagar.me.
   const [cobranca, setCobranca] = useState<'manual' | 'pix_now' | 'pix_link'>('manual');
   const [linkResult, setLinkResult] = useState<{ code: string; url: string } | null>(null);
@@ -88,14 +107,43 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
 
   const selected = schedules.find((s) => s.id === scheduleId) ?? null;
 
-  const filled = passengers.filter((p) => p.full_name.trim().length > 0);
-  const fullCount = filled.filter((p) => !p.is_child).length;
-  const childCount = filled.filter((p) => p.is_child).length;
+  const parseQty = (v: string) => Math.max(0, Math.min(200, Math.floor(Number(v) || 0)));
+  const nInteiras = parseQty(qtdInteiras);
+  const nMeias = parseQty(qtdMeias);
+  const nFree = parseQty(qtdFree);
+
+  // Lista efetiva enviada à RPC. No modo quantidade, são PLACEHOLDERS sem
+  // nome — o cliente completa pelo link do ticket (check-in bloqueia até lá).
+  const effectivePassengers: Passenger[] = nomesDepois
+    ? [
+        ...Array.from({ length: nInteiras }, () => ({
+          full_name: '',
+          is_child: false,
+          is_free: false,
+        })),
+        ...Array.from({ length: nMeias }, () => ({
+          full_name: '',
+          is_child: true,
+          is_free: false,
+        })),
+        ...Array.from({ length: nFree }, () => ({
+          full_name: '',
+          is_child: false,
+          is_free: true,
+        })),
+      ]
+    : passengers.filter((p) => p.full_name.trim().length > 0);
+
+  const fullCount = effectivePassengers.filter((p) => !p.is_child && !p.is_free).length;
+  const childCount = effectivePassengers.filter((p) => p.is_child && !p.is_free).length;
+  const freeCount = effectivePassengers.filter((p) => p.is_free).length;
+  const paxCount = effectivePassengers.length;
 
   const totalCents = useMemo(() => {
     if (!selected?.unitPriceCents) return null;
     const unit = selected.unitPriceCents;
     if (selected.perSlot) return unit; // lancha: preço fixo do barco
+    // Free (até 5 anos) não paga.
     return unit * fullCount + Math.floor(unit / 2) * childCount;
   }, [selected, fullCount, childCount]);
 
@@ -118,7 +166,7 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
         customerName,
         customerPhone,
         customerEmail: customerEmail || null,
-        passengers,
+        passengers: effectivePassengers,
         amountPaidCents,
         manualPaymentMethod: method,
         needsPickup,
@@ -159,12 +207,13 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
   }
 
   // Venda criada no modo "link de pagamento": tela de sucesso com o link
-  // pra enviar ao cliente (vale 2h; depois a reserva expira sozinha).
+  // pra enviar ao cliente (vale 1h — 30 min se o passeio é hoje; depois a
+  // reserva expira sozinha).
   if (linkResult) {
     const msg =
       `Olá${customerName.trim() ? ` ${customerName.trim().split(' ')[0]}` : ''}! ` +
       `Sua reserva ${linkResult.code} na Nautitour está quase pronta 🎉 ` +
-      `Finalize o pagamento por este link (sua vaga fica guardada por 2 horas): ${linkResult.url}`;
+      `Finalize o pagamento por este link (sua vaga fica guardada por 1 hora): ${linkResult.url}`;
     return (
       <div className="rounded-2xl border border-emerald-200 bg-white p-6 space-y-4">
         <div className="flex items-center gap-3">
@@ -177,7 +226,7 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
             </h2>
             <p className="text-xs text-[var(--color-charcoal-500)]">
               Agora envie o link de pagamento pro cliente — a vaga fica
-              guardada por <strong>2 horas</strong>.
+              guardada por <strong>1 hora</strong> (30 min quando o passeio é hoje).
             </p>
           </div>
         </div>
@@ -242,12 +291,17 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
     );
   }
 
+  const amountInHandCents = cobranca === 'manual' ? parseBRL(paidBRL) : cashCents;
   const canSubmit =
     !!scheduleId &&
     customerName.trim().length >= 3 &&
     customerPhone.trim().length >= 8 &&
-    filled.length > 0 &&
-    (!selected || filled.length <= selected.seatsAvailable) &&
+    paxCount > 0 &&
+    // Free não paga — precisa de pelo menos 1 pagante.
+    fullCount + childCount > 0 &&
+    (!selected || paxCount <= selected.seatsAvailable) &&
+    // Vendedor normal é obrigado a receber uma parte em mãos (sinal).
+    (isStaff || amountInHandCents > 0) &&
     // Pagamento misto: precisa sobrar algo pro PIX cobrar.
     !(cobranca !== 'manual' && totalCents != null && cashCents >= totalCents);
 
@@ -302,47 +356,121 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
       </div>
 
       <div>
-        <label className={labelClass}>Passageiros * (meia = criança)</label>
-        <div className="space-y-2">
-          {passengers.map((p, i) => (
-            <div key={i} className="flex items-center gap-2">
-              <input
-                value={p.full_name}
-                onChange={(e) => setPassenger(i, { full_name: e.target.value })}
-                className={inputClass}
-                placeholder={`Passageiro ${i + 1}`}
-              />
-              <label className="flex items-center gap-1.5 text-xs text-[var(--color-charcoal-700)] whitespace-nowrap">
-                <input
-                  type="checkbox"
-                  checked={p.is_child}
-                  onChange={(e) => setPassenger(i, { is_child: e.target.checked })}
-                />
-                Meia
-              </label>
-              {passengers.length > 1 && (
-                <button
-                  type="button"
-                  aria-label="Remover passageiro"
-                  onClick={() => setPassengers((prev) => prev.filter((_, idx) => idx !== i))}
-                  className="p-1.5 text-[var(--color-charcoal-400)] hover:text-[var(--color-red-600)]"
-                >
-                  <Trash2 size={15} />
-                </button>
-              )}
-            </div>
-          ))}
+        <div className="flex items-center justify-between gap-3 mb-2">
+          <label className={labelClass.replace(' mb-1', '')}>
+            Passageiros * — meia: 6 a 10 anos · free: até 5 anos (não paga)
+          </label>
+          <label className="flex items-center gap-1.5 text-xs font-semibold text-[var(--color-charcoal-700)] whitespace-nowrap">
+            <input
+              type="checkbox"
+              checked={nomesDepois}
+              onChange={(e) => setNomesDepois(e.target.checked)}
+            />
+            Só quantidades (cliente completa os nomes)
+          </label>
         </div>
-        <button
-          type="button"
-          onClick={() => setPassengers((prev) => [...prev, { full_name: '', is_child: false }])}
-          className="inline-flex items-center gap-1.5 mt-2 text-xs font-semibold text-[var(--color-red-600)] hover:underline"
-        >
-          <Plus size={14} /> Adicionar passageiro
-        </button>
-        {selected && filled.length > selected.seatsAvailable && (
+
+        {nomesDepois ? (
+          <div className="space-y-2">
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className={labelClass}>Inteiras</label>
+                <input
+                  inputMode="numeric"
+                  value={qtdInteiras}
+                  onChange={(e) => setQtdInteiras(e.target.value)}
+                  className={inputClass}
+                  placeholder="0"
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Meias (6–10)</label>
+                <input
+                  inputMode="numeric"
+                  value={qtdMeias}
+                  onChange={(e) => setQtdMeias(e.target.value)}
+                  className={inputClass}
+                  placeholder="0"
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Free (até 5)</label>
+                <input
+                  inputMode="numeric"
+                  value={qtdFree}
+                  onChange={(e) => setQtdFree(e.target.value)}
+                  className={inputClass}
+                  placeholder="0"
+                />
+              </div>
+            </div>
+            <p className="text-xs text-[var(--color-charcoal-500)] leading-relaxed">
+              O cliente completa os nomes pelo link do ticket, no celular dele
+              (dá pra enviar por WhatsApp na tela da reserva).{' '}
+              <strong>Sem todos os nomes, o QR não libera o embarque.</strong>
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="space-y-2">
+              {passengers.map((p, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <input
+                    value={p.full_name}
+                    onChange={(e) => setPassenger(i, { full_name: e.target.value })}
+                    className={inputClass}
+                    placeholder={`Passageiro ${i + 1}`}
+                  />
+                  <select
+                    value={p.is_free ? 'free' : p.is_child ? 'meia' : 'inteira'}
+                    onChange={(e) =>
+                      setPassenger(i, {
+                        is_child: e.target.value === 'meia',
+                        is_free: e.target.value === 'free',
+                      })
+                    }
+                    aria-label="Categoria do passageiro"
+                    className="border border-[var(--color-charcoal-200)] rounded-lg px-2 py-2 text-xs text-[var(--color-charcoal-700)] bg-white focus:outline-none focus:border-[var(--color-red-600)]"
+                  >
+                    <option value="inteira">Inteira</option>
+                    <option value="meia">Meia (6–10)</option>
+                    <option value="free">Free (até 5)</option>
+                  </select>
+                  {passengers.length > 1 && (
+                    <button
+                      type="button"
+                      aria-label="Remover passageiro"
+                      onClick={() => setPassengers((prev) => prev.filter((_, idx) => idx !== i))}
+                      className="p-1.5 text-[var(--color-charcoal-400)] hover:text-[var(--color-red-600)]"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                setPassengers((prev) => [
+                  ...prev,
+                  { full_name: '', is_child: false, is_free: false },
+                ])
+              }
+              className="inline-flex items-center gap-1.5 mt-2 text-xs font-semibold text-[var(--color-red-600)] hover:underline"
+            >
+              <Plus size={14} /> Adicionar passageiro
+            </button>
+          </>
+        )}
+        {selected && paxCount > selected.seatsAvailable && (
           <p className="text-xs text-[var(--color-red-700)] mt-2">
             Essa saída tem só {selected.seatsAvailable} vagas.
+          </p>
+        )}
+        {paxCount > 0 && fullCount + childCount === 0 && (
+          <p className="text-xs text-[var(--color-red-700)] mt-2">
+            Precisa de pelo menos 1 passageiro pagante (inteira ou meia).
           </p>
         )}
       </div>
@@ -365,7 +493,7 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
               {
                 value: 'pix_link',
                 title: 'Link de pagamento',
-                sub: 'envie pro cliente — vale 2 horas',
+                sub: 'envie pro cliente — vale 1h (30 min se é hoje)',
               },
             ] as const
           ).map((opt) => (
@@ -391,37 +519,74 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
         </div>
 
         {cobranca === 'manual' ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className={labelClass}>Forma de pagamento do sinal</label>
-              <select
-                value={method}
-                onChange={(e) => setMethod(e.target.value as typeof method)}
-                className={inputClass}
-              >
-                <option value="pix">PIX</option>
-                <option value="cash">Dinheiro</option>
-                <option value="credit_card">Cartão de crédito</option>
-                <option value="debit_card">Cartão de débito</option>
-              </select>
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className={labelClass}>Forma de pagamento do sinal</label>
+                <select
+                  value={method}
+                  onChange={(e) => setMethod(e.target.value as typeof method)}
+                  className={inputClass}
+                >
+                  <option value="pix">PIX</option>
+                  <option value="cash">Dinheiro</option>
+                  <option value="credit_card">Cartão de crédito</option>
+                  <option value="debit_card">Cartão de débito</option>
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>
+                  Sinal recebido (R$){isStaff ? '' : ' *'}
+                </label>
+                <input
+                  inputMode="decimal"
+                  value={paidBRL}
+                  onChange={(e) => setPaidBRL(e.target.value)}
+                  className={inputClass}
+                  placeholder="0,00"
+                />
+              </div>
             </div>
-            <div>
-              <label className={labelClass}>Sinal recebido (R$)</label>
-              <input
-                inputMode="decimal"
-                value={paidBRL}
-                onChange={(e) => setPaidBRL(e.target.value)}
-                className={inputClass}
-                placeholder="0,00"
-              />
-            </div>
+            {isStaff ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    totalCents != null &&
+                    setPaidBRL((totalCents / 100).toFixed(2).replace('.', ','))
+                  }
+                  disabled={totalCents == null}
+                  className="rounded-full border border-[var(--color-charcoal-200)] px-3 py-1.5 text-xs font-semibold text-[var(--color-charcoal-700)] hover:border-[var(--color-charcoal-400)] disabled:opacity-50"
+                >
+                  Pago total na loja
+                </button>
+                <span className="text-xs text-[var(--color-charcoal-500)]">
+                  Sinal 0 = cliente paga tudo na loja/embarque.
+                </span>
+              </div>
+            ) : (
+              <p className="text-xs text-[var(--color-charcoal-500)] leading-relaxed">
+                Você precisa <strong>receber uma parte em mãos</strong> (até a
+                sua comissão; acima só com autorização do operador). O restante
+                o cliente paga na loja.
+                {totalCents != null && parseBRL(paidBRL) > 0 && (
+                  <>
+                    {' '}
+                    Restante na loja:{' '}
+                    <strong className="text-[var(--color-charcoal-900)]">
+                      {PRICE.format(Math.max(0, totalCents - parseBRL(paidBRL)) / 100)}
+                    </strong>
+                  </>
+                )}
+              </p>
+            )}
           </div>
         ) : (
           <div className="space-y-3">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className={labelClass}>
-                  Recebido na mão agora (R$) — opcional
+                  Recebido na mão agora (R$){isStaff ? ' — opcional' : ' *'}
                 </label>
                 <input
                   inputMode="decimal"
@@ -468,7 +633,8 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
             <p className="text-xs text-[var(--color-charcoal-500)] leading-relaxed">
               O cliente paga {cashCents > 0 ? 'o restante' : 'o valor total'}{' '}
               via PIX (Pagar.me). A reserva fica aguardando por{' '}
-              <strong>2 horas</strong> — se ninguém pagar, ela expira sozinha e
+              <strong>1 hora</strong> (30 min quando o passeio é hoje) — se
+              ninguém pagar, ela expira sozinha e
               as vagas voltam. Pagou, confirmou: comissão garantida no
               embarque.
               {cashCents > 0 && (
@@ -484,14 +650,23 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
       </div>
 
       <div>
-        <label className="flex items-center gap-2 text-sm text-[var(--color-charcoal-900)]">
-          <input
-            type="checkbox"
-            checked={needsPickup}
-            onChange={(e) => setNeedsPickup(e.target.checked)}
-          />
-          Cliente precisa de transfer/pickup
-        </label>
+        {/* Pega nas pousadas: desabilitada por padrão — o operador habilita
+            vendedor a vendedor (sellers.can_request_pickup, migration 055). */}
+        {!isStaff && !canPickup ? (
+          <p className="text-[11px] text-[var(--color-charcoal-400)]">
+            Pega/transfer nas pousadas: não habilitada pra sua conta — fale com
+            o operador se precisar.
+          </p>
+        ) : (
+          <label className="flex items-center gap-2 text-sm text-[var(--color-charcoal-900)]">
+            <input
+              type="checkbox"
+              checked={needsPickup}
+              onChange={(e) => setNeedsPickup(e.target.checked)}
+            />
+            Cliente precisa de transfer/pickup
+          </label>
+        )}
         {needsPickup && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
             <div>
@@ -538,7 +713,7 @@ export default function NovaReservaForm({ schedules }: { schedules: ScheduleOpti
                   ? '(preço fixo do barco)'
                   : `(${fullCount} inteira${fullCount === 1 ? '' : 's'}${
                       childCount > 0 ? ` + ${childCount} meia${childCount === 1 ? '' : 's'}` : ''
-                    })`}
+                    }${freeCount > 0 ? ` + ${freeCount} free` : ''})`}
               </span>
             </>
           ) : (

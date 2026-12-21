@@ -237,6 +237,8 @@ export async function updateSellerAction(input: {
   active?: boolean;
   /** Pode receber na mão acima da comissão e ficar devendo a diferença. */
   canOwe?: boolean;
+  /** Pode solicitar pega/pickup nas pousadas — liberado um a um pelo operador. */
+  canRequestPickup?: boolean;
 }): Promise<
   | { ok: true; netoRequested?: boolean }
   | { ok: false; error: string }
@@ -264,6 +266,7 @@ export async function updateSellerAction(input: {
   if (input.pixKey !== undefined) patch.pix_key = input.pixKey?.trim() || null;
   if (input.active !== undefined) patch.active = input.active;
   if (input.canOwe !== undefined) patch.can_owe = input.canOwe;
+  if (input.canRequestPickup !== undefined) patch.can_request_pickup = input.canRequestPickup;
   if (input.refCode !== undefined) {
     const code = normalizeRefCode(input.refCode);
     if (!REF_CODE_RE.test(code)) {

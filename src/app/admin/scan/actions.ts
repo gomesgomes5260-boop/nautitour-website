@@ -32,6 +32,8 @@ export type ScannedBooking = {
   pickupRoom: string | null;
   sellerName: string | null;
   checkedInAt: string | null;
+  /** Passageiros ainda sem nome (placeholder) — bloqueiam o check-in. */
+  pendingNames: number;
 };
 
 export async function lookupBookingAction(
@@ -51,7 +53,7 @@ export async function lookupBookingAction(
       customer:customers ( full_name ),
       schedule:tour_schedules ( departure_at ),
       seller:sellers ( full_name ),
-      passengers:booking_passengers ( is_child ),
+      passengers:booking_passengers ( is_child, is_placeholder ),
       payments:payments ( amount_cents, status )
       `
     )
@@ -73,7 +75,7 @@ export async function lookupBookingAction(
     customer: { full_name: string | null } | { full_name: string | null }[] | null;
     schedule: { departure_at: string } | { departure_at: string }[] | null;
     seller: { full_name: string } | { full_name: string }[] | null;
-    passengers: { is_child: boolean }[] | null;
+    passengers: { is_child: boolean; is_placeholder: boolean }[] | null;
     payments: { amount_cents: number; status: string }[] | null;
   };
   const b = data as unknown as Row;
@@ -103,6 +105,7 @@ export async function lookupBookingAction(
       pickupRoom: b.pickup_room,
       sellerName: seller?.full_name ?? null,
       checkedInAt: b.checked_in_at,
+      pendingNames: (b.passengers ?? []).filter((p) => p.is_placeholder).length,
     },
   };
 }
@@ -125,11 +128,13 @@ export async function checkInBookingAction(
     console.error('[checkInBookingAction]', error);
     const msg = error.message.includes('not found')
       ? 'Reserva não encontrada.'
-      : error.message.includes('not paid')
-        ? 'Reserva ainda não paga — embarque não permitido.'
-        : error.message.includes('cancelled')
-          ? 'Reserva cancelada — embarque não permitido.'
-          : error.message;
+      : error.message.includes('names incomplete')
+        ? 'Faltam nomes de passageiros — o cliente completa pelo link do ticket. Embarque bloqueado até preencher todos.'
+        : error.message.includes('not paid')
+          ? 'Reserva ainda não paga — embarque não permitido.'
+          : error.message.includes('cancelled')
+            ? 'Reserva cancelada — embarque não permitido.'
+            : error.message;
     return { ok: false, error: msg };
   }
   const row = Array.isArray(data) ? data[0] : data;
