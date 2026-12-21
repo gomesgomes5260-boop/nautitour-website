@@ -2,6 +2,9 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { computeBookingStages } from '@/lib/booking-stages';
+import SendNamesLink from './SendNamesLink';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,10 +50,10 @@ export default async function VendedorReservaDetailPage({
       `
       id, booking_code, status, passenger_count, total_cents, amount_paid_cents,
       manual_payment_method, needs_pickup, pickup_address, pickup_room, notes,
-      checked_in_at, created_at,
+      checked_in_at, created_at, customer_id,
       schedule:tour_schedules ( departure_at, pier:embarkation_piers ( name, address ) ),
-      tour:tours ( name ),
-      passengers:booking_passengers ( full_name, is_child )
+      tour:tours ( name, duration_minutes ),
+      passengers:booking_passengers ( full_name, is_child, is_free, is_placeholder )
       `
     )
     .eq('booking_code', code)
@@ -73,12 +76,23 @@ export default async function VendedorReservaDetailPage({
     notes: string | null;
     checked_in_at: string | null;
     created_at: string;
+    customer_id: string | null;
     schedule:
       | { departure_at: string; pier: PierJoined | PierJoined[] | null }
       | { departure_at: string; pier: PierJoined | PierJoined[] | null }[]
       | null;
-    tour: { name: string } | { name: string }[] | null;
-    passengers: { full_name: string; is_child: boolean }[] | null;
+    tour:
+      | { name: string; duration_minutes: number | null }
+      | { name: string; duration_minutes: number | null }[]
+      | null;
+    passengers:
+      | {
+          full_name: string;
+          is_child: boolean;
+          is_free: boolean;
+          is_placeholder: boolean;
+        }[]
+      | null;
   };
   const b = booking as unknown as Row;
   const schedule = Array.isArray(b.schedule) ? b.schedule[0] : b.schedule;
@@ -89,6 +103,40 @@ export default async function VendedorReservaDetailPage({
     : null;
   const tour = Array.isArray(b.tour) ? b.tour[0] : b.tour;
   const remaining = b.total_cents - b.amount_paid_cents;
+
+  const isDead = b.status === 'cancelled' || b.status === 'refunded';
+  const passengers = b.passengers ?? [];
+  const pendingNames = passengers.filter((p) => p.is_placeholder).length;
+
+  const stages = isDead
+    ? null
+    : computeBookingStages({
+        status: b.status,
+        pendingNames,
+        checkedInAt: b.checked_in_at,
+        departureAt: schedule?.departure_at ?? null,
+        durationMinutes: tour?.duration_minutes ?? null,
+      });
+
+  const namesUrl = `${(process.env.NEXT_PUBLIC_SITE_URL || 'https://nautitour-website.vercel.app').replace(/\/$/, '')}/ticket/${b.booking_code}/nomes`;
+
+  // Telefone do cliente pro botão de WhatsApp: a tabela customers não é
+  // legível pelo client user-scoped do vendedor, então buscamos com o
+  // admin client (service role). Seguro aqui: a RLS já validou o acesso
+  // do vendedor a ESTA reserva no fetch user-scoped acima — se não fosse
+  // dele, teríamos dado 404 antes de chegar neste ponto.
+  let customerPhone: string | null = null;
+  let customerFirstName: string | null = null;
+  if (pendingNames > 0 && !isDead && b.customer_id) {
+    const admin = createAdminClient();
+    const { data: customer } = await admin
+      .from('customers')
+      .select('phone, full_name')
+      .eq('id', b.customer_id)
+      .maybeSingle();
+    customerPhone = customer?.phone ?? null;
+    customerFirstName = customer?.full_name?.trim().split(/\s+/)[0] ?? null;
+  }
 
   return (
     <div className="max-w-2xl space-y-6">
@@ -118,6 +166,72 @@ export default async function VendedorReservaDetailPage({
           Ver ticket de embarque (envie ao cliente)
           <ExternalLink size={14} />
         </a>
+      )}
+
+      {stages && (
+        <div className="rounded-2xl border border-[var(--color-charcoal-100)] bg-white p-6">
+          <h2 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--color-charcoal-500)] mb-4">
+            Acompanhamento
+          </h2>
+          <ol className="space-y-0">
+            {stages.map((s, i) => (
+              <li key={s.key} className="relative flex gap-3 pb-4 last:pb-0">
+                {i < stages.length - 1 && (
+                  <span
+                    aria-hidden
+                    className={`absolute left-[7px] top-4 bottom-0 w-px ${
+                      s.done ? 'bg-emerald-300' : 'bg-[var(--color-charcoal-100)]'
+                    }`}
+                  />
+                )}
+                <span
+                  aria-hidden
+                  className={`relative mt-0.5 h-[15px] w-[15px] shrink-0 rounded-full border-2 ${
+                    s.done
+                      ? 'border-emerald-500 bg-emerald-500'
+                      : s.current
+                        ? 'border-[#C00010] bg-white animate-pulse'
+                        : 'border-[var(--color-charcoal-200)] bg-white'
+                  }`}
+                />
+                <span className="min-w-0">
+                  <span
+                    className={`block text-sm leading-tight ${
+                      s.done
+                        ? 'font-semibold text-[var(--color-charcoal-900)]'
+                        : s.current
+                          ? 'font-semibold text-[#C00010]'
+                          : 'text-[var(--color-charcoal-500)]'
+                    }`}
+                  >
+                    {s.label}
+                  </span>
+                  {s.detail && (
+                    <span className="mt-0.5 block text-xs text-[var(--color-charcoal-500)]">
+                      {s.detail}
+                    </span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      {pendingNames > 0 && !isDead && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 space-y-3">
+          <p className="text-sm font-semibold text-amber-900">
+            Faltam {pendingNames} nome{pendingNames === 1 ? '' : 's'} de
+            passageiro — o cliente completa pelo link:
+          </p>
+          <p className="break-all font-mono text-xs text-amber-800">{namesUrl}</p>
+          <SendNamesLink
+            url={namesUrl}
+            customerPhone={customerPhone}
+            customerFirstName={customerFirstName}
+            bookingCode={b.booking_code}
+          />
+        </div>
       )}
 
       <div className="rounded-2xl border border-[var(--color-charcoal-100)] bg-white p-6">
@@ -172,11 +286,20 @@ export default async function VendedorReservaDetailPage({
           )}
           <Item label="Passageiros" full>
             <ul className="space-y-0.5">
-              {(b.passengers ?? []).map((p, i) => (
+              {passengers.map((p, i) => (
                 <li key={i} className="text-sm">
-                  {p.full_name}
+                  {p.is_placeholder ? (
+                    <span className="italic text-[var(--color-charcoal-400)]">A informar</span>
+                  ) : (
+                    p.full_name
+                  )}
                   {p.is_child && (
                     <span className="ml-2 text-xs text-[var(--color-charcoal-500)]">(meia)</span>
+                  )}
+                  {p.is_free && (
+                    <span className="ml-2 text-xs text-[var(--color-charcoal-500)]">
+                      (free · até 5 anos)
+                    </span>
                   )}
                 </li>
               ))}

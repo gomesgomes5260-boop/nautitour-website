@@ -22,6 +22,7 @@ export type SellerForEdit = {
   ref_code: string | null;
   active: boolean;
   can_owe: boolean;
+  can_request_pickup: boolean;
 };
 
 export default function EditSellerForm({
@@ -53,6 +54,7 @@ export default function EditSellerForm({
   const [pixKey, setPixKey] = useState(seller.pix_key ?? '');
   const [refCode, setRefCode] = useState(seller.ref_code ?? '');
   const [canOwe, setCanOwe] = useState(seller.can_owe);
+  const [canRequestPickup, setCanRequestPickup] = useState(seller.can_request_pickup);
 
   function save() {
     setErr(null);
@@ -68,6 +70,7 @@ export default function EditSellerForm({
         pixKey: pixKey || null,
         refCode: refCode.trim() ? refCode : undefined,
         canOwe,
+        canRequestPickup,
       });
       if (!res.ok) {
         setErr(res.error);
@@ -210,6 +213,23 @@ export default function EditSellerForm({
                 diferença entra como dívida com a loja no 1º check-in (acerto
                 em Comissões). Desligado, a parte na mão é limitada à
                 comissão.
+              </span>
+            </span>
+          </label>
+        </div>
+        <div className="md:col-span-2">
+          <label className="flex items-start gap-2 text-sm text-[var(--color-charcoal-900)]">
+            <input
+              type="checkbox"
+              checked={canRequestPickup}
+              onChange={(e) => setCanRequestPickup(e.target.checked)}
+              className="mt-0.5"
+            />
+            <span>
+              <span className="font-semibold">Pode solicitar pega (pickup)</span>
+              <span className="block text-[11px] text-[var(--color-charcoal-400)] mt-0.5">
+                Libera o campo de pega/pickup nas pousadas nas vendas deste
+                vendedor. Desligado (padrão), ele não consegue pedir transfer.
               </span>
             </span>
           </label>

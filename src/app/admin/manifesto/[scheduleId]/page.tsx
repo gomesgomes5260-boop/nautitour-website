@@ -7,6 +7,7 @@ import PierSelect from './PierSelect';
 import EditScheduleForm from './EditScheduleForm';
 import DeleteScheduleButton from './DeleteScheduleButton';
 import CheckInButton from './CheckInButton';
+import AddSeatsButton from './AddSeatsButton';
 import type { Pier } from '@/lib/piers';
 import { getAdminLabels } from '@/lib/admin-directory';
 
@@ -198,6 +199,11 @@ export default async function ManifestoSchedulePage({
               </span>
             )}
           </p>
+          {s.status !== 'cancelled' && (
+            <div className="mt-2 print:hidden">
+              <AddSeatsButton scheduleId={s.id} capacity={s.capacity} />
+            </div>
+          )}
           {currentPier && (
             <p className="text-sm text-gray-700 mt-2">
               <strong>Embarque:</strong> {currentPier.name}

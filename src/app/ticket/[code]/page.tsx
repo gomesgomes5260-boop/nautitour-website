@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/admin';
 import Logo from '@/components/Logo';
@@ -54,7 +55,7 @@ export default async function TicketPage({
       tour:tours ( name ),
       schedule:tour_schedules ( departure_at, pier:embarkation_piers ( name, address, google_maps_url, fee_cents ) ),
       customer:customers ( full_name ),
-      passengers:booking_passengers ( is_child )
+      passengers:booking_passengers ( id, full_name, is_child, is_free, is_placeholder )
       `
     )
     .eq('booking_code', code)
@@ -79,7 +80,13 @@ export default async function TicketPage({
       | { departure_at: string; pier: PierJoined | PierJoined[] | null }[]
       | null;
     customer: { full_name: string | null } | { full_name: string | null }[] | null;
-    passengers: { is_child: boolean }[] | null;
+    passengers: {
+      id: string;
+      full_name: string | null;
+      is_child: boolean;
+      is_free: boolean;
+      is_placeholder: boolean;
+    }[] | null;
   };
   const b = booking as unknown as Joined;
 
@@ -96,8 +103,14 @@ export default async function TicketPage({
     : null;
   const customer = Array.isArray(b.customer) ? b.customer[0] : b.customer;
 
-  const children = (b.passengers ?? []).filter((p) => p.is_child).length;
-  const adults = b.passenger_count - children;
+  const passengers = b.passengers ?? [];
+  // free = criança até 5 anos (não paga); meia = 6–10 anos (is_child).
+  const free = passengers.filter((p) => p.is_free).length;
+  const children = passengers.filter((p) => p.is_child && !p.is_free).length;
+  const adults = b.passenger_count - children - free;
+  // Nomes pendentes bloqueiam o check-in (RPC admin_check_in_booking recusa
+  // enquanto houver placeholder) — o cliente completa em /ticket/[code]/nomes.
+  const pendingNames = passengers.filter((p) => p.is_placeholder).length;
 
   let qrDataUri: string | null = null;
   try {
@@ -120,6 +133,22 @@ export default async function TicketPage({
         <div className="flex justify-center mb-6 print:mb-4">
           <Logo variant="charcoal" />
         </div>
+
+        {pendingNames > 0 && b.status === 'confirmed' && (
+          <div className="rounded-2xl border-2 border-amber-300 bg-amber-50 p-5 mb-5 text-center space-y-3">
+            <p className="text-sm font-bold text-amber-900 leading-snug">
+              ⚠ Faltam os nomes de {pendingNames} passageiro
+              {pendingNames === 1 ? '' : 's'} — sem eles o embarque não é
+              liberado
+            </p>
+            <Link
+              href={`/ticket/${encodeURIComponent(b.booking_code)}/nomes`}
+              className="inline-block rounded-full bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold px-6 py-3 transition-colors print:hidden"
+            >
+              Completar nomes agora
+            </Link>
+          </div>
+        )}
 
         <div className="rounded-2xl border border-[var(--color-charcoal-100)] bg-white overflow-hidden shadow-[var(--shadow-2)] print:shadow-none print:border-[var(--color-charcoal-300)]">
           <div className="bg-[var(--color-charcoal-900)] text-white text-center py-4 px-6">
@@ -165,10 +194,34 @@ export default async function TicketPage({
             )}
             <Item label="Passageiros">
               {b.passenger_count} {b.passenger_count === 1 ? 'pessoa' : 'pessoas'}
-              {children > 0 && (
+              {(children > 0 || free > 0) && (
                 <span className="block text-xs text-[var(--color-charcoal-500)]">
-                  {adults} inteira{adults === 1 ? '' : 's'} · {children} meia{children === 1 ? '' : 's'}
+                  {adults} inteira{adults === 1 ? '' : 's'}
+                  {children > 0 && <> · {children} meia{children === 1 ? '' : 's'}</>}
+                  {free > 0 && <> · {free} free</>}
                 </span>
+              )}
+              {passengers.length > 0 && (
+                <ul className="mt-1.5 space-y-0.5">
+                  {passengers.map((p) => (
+                    <li key={p.id} className="text-xs">
+                      {p.is_placeholder ? (
+                        <span className="text-[var(--color-charcoal-400)] italic">
+                          A informar
+                        </span>
+                      ) : (
+                        <span className="text-[var(--color-charcoal-700)]">
+                          {p.full_name}
+                        </span>
+                      )}
+                      {p.is_free ? (
+                        <span className="ml-1 text-[var(--color-charcoal-500)]">(free)</span>
+                      ) : p.is_child ? (
+                        <span className="ml-1 text-[var(--color-charcoal-500)]">(meia)</span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
               )}
             </Item>
             {pier && (

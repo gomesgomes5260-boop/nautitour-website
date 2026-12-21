@@ -43,7 +43,7 @@ export async function triggerSellerPayout(
       .select(
         `
         id, booking_code, total_cents, amount_paid_cents, cash_in_hand_cents, seller_id,
-        passengers:booking_passengers ( is_child ),
+        passengers:booking_passengers ( is_child, is_free ),
         seller:sellers ( id, full_name, neto_value_cents, pix_key )
         `
       )
@@ -59,7 +59,7 @@ export async function triggerSellerPayout(
       amount_paid_cents: number;
       cash_in_hand_cents: number | null;
       seller_id: string | null;
-      passengers: { is_child: boolean }[] | null;
+      passengers: { is_child: boolean; is_free: boolean }[] | null;
       seller:
         | { id: string; full_name: string; neto_value_cents: number; pix_key: string | null }
         | { id: string; full_name: string; neto_value_cents: number; pix_key: string | null }[]
@@ -71,8 +71,10 @@ export async function triggerSellerPayout(
     // Reserva do site (sem vendedor) não tem comissão.
     if (!b.seller_id || !seller) return { status: 'skipped', reason: 'no seller' };
 
-    const childCount = (b.passengers ?? []).filter((p) => p.is_child).length;
-    const fullCount = (b.passengers ?? []).length - childCount;
+    // Free (até 5 anos) não paga nem entra na conta do neto (migration 055).
+    const paying = (b.passengers ?? []).filter((p) => !p.is_free);
+    const childCount = paying.filter((p) => p.is_child).length;
+    const fullCount = paying.length - childCount;
 
     // Dois regimes (migration 052):
     // - cash_in_hand_cents NULL  → venda manual clássica: comissão =

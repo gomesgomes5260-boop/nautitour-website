@@ -1,10 +1,23 @@
 import { createClient } from '@/lib/supabase/server';
+import { isAdminUser } from '@/lib/admin';
+import { getSellerForUser } from '@/lib/staff';
 import NovaReservaForm, { type ScheduleOption } from './NovaReservaForm';
 
 export const dynamic = 'force-dynamic';
 
 export default async function NovaReservaPage() {
   const supabase = await createClient();
+
+  // Papel de quem vende: equipe (admins) tem flexibilidade de sinal/pickup;
+  // vendedor normal segue as travas da RPC (sinal obrigatório, pickup gated).
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const [isStaff, seller] = await Promise.all([
+    user ? isAdminUser(user.id) : Promise.resolve(false),
+    user ? getSellerForUser(user.id) : Promise.resolve(null),
+  ]);
+  const canPickup = seller?.can_request_pickup ?? false;
 
   // Saídas abertas dos próximos 60 dias (leitura pública via RLS).
   const until = new Date(Date.now() + 60 * 24 * 3600_000).toISOString();
@@ -62,7 +75,7 @@ export default async function NovaReservaPage() {
           sua comissão, paga após o embarque.
         </p>
       </div>
-      <NovaReservaForm schedules={options} />
+      <NovaReservaForm schedules={options} isStaff={isStaff} canPickup={canPickup} />
     </div>
   );
 }

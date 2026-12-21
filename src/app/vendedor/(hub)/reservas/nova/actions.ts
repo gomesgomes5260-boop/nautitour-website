@@ -9,7 +9,12 @@ export type SellerBookingInput = {
   customerName: string;
   customerPhone: string;
   customerEmail: string | null;
-  passengers: Array<{ full_name: string; is_child: boolean }>;
+  /**
+   * full_name vazio = placeholder (voucher por quantidade — o cliente
+   * completa os nomes pelo link do ticket). is_free = criança até 5 anos
+   * (não paga); is_child = meia, 6 a 10 anos.
+   */
+  passengers: Array<{ full_name: string; is_child: boolean; is_free: boolean }>;
   amountPaidCents: number;
   manualPaymentMethod: 'pix' | 'cash' | 'credit_card' | 'debit_card';
   needsPickup: boolean;
@@ -45,11 +50,17 @@ export async function createSellerBookingAction(
   if (input.customerPhone.trim().length < 8) {
     return { ok: false, error: 'Informe o telefone do cliente.' };
   }
-  const passengers = input.passengers
-    .map((p) => ({ full_name: p.full_name.trim(), is_child: !!p.is_child }))
-    .filter((p) => p.full_name.length > 0);
+  // Nome vazio é permitido: vira placeholder na RPC (voucher por quantidade).
+  const passengers = input.passengers.map((p) => ({
+    full_name: p.full_name.trim(),
+    is_child: !!p.is_child && !p.is_free,
+    is_free: !!p.is_free,
+  }));
   if (passengers.length === 0) {
     return { ok: false, error: 'Informe pelo menos um passageiro.' };
+  }
+  if (passengers.every((p) => p.is_free)) {
+    return { ok: false, error: 'Precisa de pelo menos um passageiro pagante (inteira ou meia).' };
   }
   if (!Number.isInteger(input.amountPaidCents) || input.amountPaidCents < 0) {
     return { ok: false, error: 'Sinal inválido.' };
@@ -84,7 +95,13 @@ export async function createSellerBookingAction(
             ? 'O valor recebido na mão passa da sua comissão. Só vendedores autorizados pelo operador podem ficar devendo a diferença — fale com a equipe Nautitour.'
             : error.message.includes('nothing left to charge online')
               ? 'O valor na mão cobre o total da reserva — não sobra nada pra cobrar no PIX. Use a opção "Recebi na mão".'
-              : error.message;
+              : error.message.includes('deposit required')
+                ? 'Você precisa receber uma parte em mãos (sinal) em toda venda — não dá pra deixar tudo pra loja ou pro PIX.'
+                : error.message.includes('pickup not allowed')
+                  ? 'Sua conta não está habilitada pra solicitar pega/transfer — fale com o operador.'
+                  : error.message.includes('at least one paying passenger')
+                    ? 'Precisa de pelo menos um passageiro pagante (inteira ou meia).'
+                    : error.message;
     return { ok: false, error: msg };
   }
   const row = Array.isArray(data) ? data[0] : data;
@@ -114,8 +131,8 @@ export async function createSellerBookingAction(
           'Pagamento',
           chargeMode === 'pix'
             ? input.amountPaidCents > 0
-              ? `Misto: ${formatPriceCents(input.amountPaidCents)} na mão + restante no PIX via site (aguardando — hold de 2h)`
-              : 'PIX via site (aguardando — hold de 2h)'
+              ? `Misto: ${formatPriceCents(input.amountPaidCents)} na mão + restante no PIX via site (aguardando — hold de 1h/30min)`
+              : 'PIX via site (aguardando — hold de 1h/30min)'
             : `Sinal recebido: ${formatPriceCents(input.amountPaidCents)}`,
         ],
         ['Pickup', input.needsPickup ? (input.pickupAddress?.trim() || 'Sim') : null],
