@@ -143,5 +143,47 @@ export async function createSellerBookingAction(
     console.error('[createSellerBookingAction] team notify', err);
   }
 
+  // WhatsApp automático pro CLIENTE (OpenWA self-hosted) — link de pagamento
+  // (modo pix) ou ticket (manual), + link de completar nomes quando o voucher
+  // foi por quantidade. Best-effort: no-op sem OPENWA_URL/KEY, nunca desfaz
+  // a reserva.
+  try {
+    const { sendWhatsAppText } = await import('@/lib/openwa');
+    const siteUrl = (
+      process.env.NEXT_PUBLIC_SITE_URL || 'https://nautitour-website.vercel.app'
+    ).replace(/\/$/, '');
+    const code = encodeURIComponent(row.booking_code);
+    const firstName = input.customerName.trim().split(/\s+/)[0];
+    const pendingNames = passengers.some((p) => !p.full_name);
+    const lines: string[] = [`Olá, ${firstName}! Aqui é da *Nautitour* 🚤`];
+    if (chargeMode === 'pix') {
+      lines.push(
+        '',
+        `Sua reserva *${row.booking_code}* está quase confirmada — falta pagar o restante no PIX:`,
+        `${siteUrl}/p/${code}`,
+        '',
+        '⏳ A vaga fica guardada por 1 hora (30 minutos quando o passeio é no mesmo dia).'
+      );
+    } else {
+      lines.push(
+        '',
+        `Sua reserva *${row.booking_code}* está confirmada! 🎉`,
+        `Seu ticket de embarque: ${siteUrl}/ticket/${code}`
+      );
+    }
+    if (pendingNames) {
+      lines.push(
+        '',
+        '✍️ Falta completar os nomes dos passageiros — leva 1 minuto:',
+        `${siteUrl}/ticket/${code}/nomes`,
+        '',
+        'Sem todos os nomes, o QR não libera o embarque.'
+      );
+    }
+    await sendWhatsAppText(input.customerPhone, lines.join('\n'));
+  } catch (err) {
+    console.error('[createSellerBookingAction] whatsapp', err);
+  }
+
   return { ok: true, bookingCode: row.booking_code, totalCents: row.total_cents };
 }
