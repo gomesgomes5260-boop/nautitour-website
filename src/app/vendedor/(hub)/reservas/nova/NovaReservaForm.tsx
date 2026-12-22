@@ -55,6 +55,9 @@ export default function NovaReservaForm({
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
+  // CPF: obrigatório quando a cobrança vai pro PIX/link — a antifraude da
+  // Stone (Pagar.me) recusa a cobrança sem documento do pagador.
+  const [customerCpf, setCustomerCpf] = useState('');
   const [passengers, setPassengers] = useState<Passenger[]>([
     { full_name: '', is_child: false, is_free: false },
   ]);
@@ -166,6 +169,7 @@ export default function NovaReservaForm({
         customerName,
         customerPhone,
         customerEmail: customerEmail || null,
+        customerCpf: customerCpf || null,
         passengers: effectivePassengers,
         amountPaidCents,
         manualPaymentMethod: method,
@@ -303,7 +307,9 @@ export default function NovaReservaForm({
     // Vendedor normal é obrigado a receber uma parte em mãos (sinal).
     (isStaff || amountInHandCents > 0) &&
     // Pagamento misto: precisa sobrar algo pro PIX cobrar.
-    !(cobranca !== 'manual' && totalCents != null && cashCents >= totalCents);
+    !(cobranca !== 'manual' && totalCents != null && cashCents >= totalCents) &&
+    // PIX/link: antifraude da Stone exige o CPF do pagador.
+    (cobranca === 'manual' || customerCpf.replace(/\D/g, '').length === 11);
 
   return (
     <div className="rounded-2xl border border-[var(--color-charcoal-100)] bg-white p-6 space-y-6">
@@ -344,7 +350,19 @@ export default function NovaReservaForm({
             placeholder="(22) 99999-9999"
           />
         </div>
-        <div className="md:col-span-2">
+        <div>
+          <label className={labelClass}>
+            CPF {cobranca !== 'manual' ? '* (necessário pro PIX)' : '(opcional)'}
+          </label>
+          <input
+            inputMode="numeric"
+            value={customerCpf}
+            onChange={(e) => setCustomerCpf(e.target.value)}
+            className={inputClass}
+            placeholder="000.000.000-00"
+          />
+        </div>
+        <div>
           <label className={labelClass}>E-mail (opcional — recebe o ticket)</label>
           <input
             type="email"

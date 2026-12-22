@@ -143,6 +143,12 @@ export type CreatePixOrderInput = {
     document?: string;
   };
   expiresInSeconds?: number; // default 3600 (1h)
+  /**
+   * Sufixo da Idempotency-Key (a key padrão é `booking-<id>`). Usado pra
+   * criar um pedido NOVO quando o anterior ficou preso numa cobrança falha
+   * — sem mexer no metadata.booking_id, que o webhook usa pra confirmar.
+   */
+  idempotencySuffix?: string;
 };
 
 /**
@@ -194,7 +200,7 @@ export function createPixOrder(input: CreatePixOrderInput): Promise<PagarmeOrder
   return pagarmeFetch<PagarmeOrder>('/orders', {
     method: 'POST',
     body,
-    idempotencyKey: `booking-${input.bookingId}`,
+    idempotencyKey: `booking-${input.bookingId}${input.idempotencySuffix ? `-${input.idempotencySuffix}` : ''}`,
   });
 }
 
