@@ -1,6 +1,17 @@
 import Link from 'next/link';
-import { Star, Wallet, Link2, Trophy, CalendarCheck } from 'lucide-react';
+import {
+  Star,
+  Wallet,
+  Link2,
+  Trophy,
+  CalendarCheck,
+  ScanLine,
+  Users,
+  ClipboardCheck,
+} from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { isAdminUser, isOwnerUser } from '@/lib/admin';
 import { getSellerForUser } from '@/lib/staff';
 import Logo from '@/components/Logo';
 import SalesChart, { type ChartMonth } from '@/components/vendedor/SalesChart';
@@ -66,6 +77,19 @@ export default async function VendedorInicioPage() {
     data: { user },
   } = await supabase.auth.getUser();
   const seller = user ? await getSellerForUser(user.id) : null;
+
+  // Ferramentas da equipe no bento (check-in/passageiros pra operador e
+  // admin; aprovações só pro owner). Vendedor comum não vê os cards.
+  const isStaff = user ? await isAdminUser(user.id) : false;
+  const isOwner = isStaff && user ? await isOwnerUser(user.id) : false;
+  let pendingApprovals = 0;
+  if (isOwner) {
+    const { count } = await createAdminClient()
+      .from('seller_neto_requests')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'pending');
+    pendingApprovals = count ?? 0;
+  }
 
   const [{ data: bookingsData }, { data: payoutsData }] = await Promise.all([
     supabase
@@ -270,6 +294,65 @@ export default async function VendedorInicioPage() {
           </p>
         </div>
       </section>
+
+      {/* Ferramentas da equipe — só admin/operador vê (vendedor comum não) */}
+      {isStaff && (
+        <section>
+          <p className="px-1 pb-2 pt-1 text-[10px] font-bold uppercase tracking-[0.2em] text-[#075A5E]">
+            Operação · equipe
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <Link href="/vendedor/checkin" className="rounded-[28px] bg-white p-5 block">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0B3135]/10">
+                <ScanLine size={17} className="text-[#0B3135]" />
+              </span>
+              <p className="mt-3 text-sm font-bold tracking-tight text-[#141414]">Check-in</p>
+              <p className="text-[11px] text-[#8A8A8A] mt-0.5">scanner QR de embarque</p>
+            </Link>
+
+            <Link
+              href="/vendedor/checkin/passageiros"
+              className="rounded-[28px] bg-white p-5 block"
+            >
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0B3135]/10">
+                <Users size={17} className="text-[#0B3135]" />
+              </span>
+              <p className="mt-3 text-sm font-bold tracking-tight text-[#141414]">
+                Passageiros
+              </p>
+              <p className="text-[11px] text-[#8A8A8A] mt-0.5">planilha das saídas de hoje</p>
+            </Link>
+
+            {isOwner && (
+              <Link
+                href="/vendedor/aprovacoes"
+                className="rounded-[28px] bg-white p-5 block col-span-2"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#C8921B]/12">
+                      <ClipboardCheck size={17} className="text-[#C8921B]" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-bold tracking-tight text-[#141414]">
+                        Aprovações
+                      </span>
+                      <span className="block text-[11px] text-[#8A8A8A] mt-0.5">
+                        pedidos de neto dos operadores
+                      </span>
+                    </span>
+                  </div>
+                  {pendingApprovals > 0 && (
+                    <span className="shrink-0 inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-[#C00010] px-2 text-xs font-bold text-white">
+                      {pendingApprovals}
+                    </span>
+                  )}
+                </div>
+              </Link>
+            )}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

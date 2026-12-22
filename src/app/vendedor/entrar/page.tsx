@@ -26,9 +26,9 @@ export default async function VendedorEntrarPage() {
   if (user) {
     const seller = await getSellerForUser(user.id);
     if (seller) redirect('/vendedor');
-    // Admin/operador logado no hub cai no modo operador (check-in).
+    // Admin/operador logado entra no hub (ferramentas no bento do Início).
     const { isAdminUser } = await import('@/lib/admin');
-    if (await isAdminUser(user.id)) redirect('/vendedor/checkin');
+    if (await isAdminUser(user.id)) redirect('/vendedor');
     loggedNonSeller = user.email ?? 'sua conta';
   }
 
