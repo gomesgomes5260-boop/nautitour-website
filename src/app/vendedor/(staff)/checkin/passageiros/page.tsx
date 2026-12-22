@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { ChevronRight, Users } from 'lucide-react';
 import { createAdminClient } from '@/lib/supabase/admin';
-import Scanner from '@/app/admin/scan/Scanner';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,11 +11,10 @@ const TIME = new Intl.DateTimeFormat('pt-BR', {
 });
 
 /**
- * Check-in do operador no hub: scanner QR (mesma action do /admin/scan,
- * registra comissão no 1º embarque) + saídas de HOJE com atalho pra
- * planilha de passageiros. Gate isAdminUser no layout.
+ * Passageiros do dia (modo operador do hub): saídas de HOJE com contagem de
+ * embarcados; cada uma abre a planilha completa. Gate isAdminUser no layout.
  */
-export default async function CheckinPage() {
+export default async function PassageirosPage() {
   // Janela de hoje em BRT (UTC-3 fixo): meia-noite BRT = 03:00 UTC.
   const brtNow = new Date(Date.now() - 3 * 3600_000);
   const startIso = new Date(
@@ -67,54 +65,43 @@ export default async function CheckinPage() {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
-        <span className="block text-[10px] font-bold tracking-[0.2em] uppercase text-[#075A5E] mb-1">
-          Modo operador
-        </span>
         <h1 className="font-display text-2xl font-semibold tracking-tight">
-          Check-in de embarque
+          Passageiros de hoje
         </h1>
         <p className="text-sm text-[#8A8A8A] mt-1">
-          Escaneie o QR do ticket ou digite o código. O 1º embarque da reserva
-          registra a comissão do vendedor.
+          Toque numa saída pra abrir a planilha de passageiros.
         </p>
       </div>
 
-      <Scanner />
-
-      <div>
-        <h2 className="text-sm font-bold uppercase tracking-wide text-[#404040] mb-2">
-          Saídas de hoje — planilha de passageiros
-        </h2>
-        {rows.length === 0 ? (
-          <p className="text-sm text-[#8A8A8A] bg-white rounded-xl border border-black/5 px-4 py-5 text-center">
-            Nenhuma saída hoje.
-          </p>
-        ) : (
-          <ul className="space-y-2">
-            {rows.map((s) => (
-              <li key={s.id}>
-                <Link
-                  href={`/vendedor/checkin/${s.id}`}
-                  className="flex items-center justify-between gap-3 bg-white rounded-xl border border-black/5 px-4 py-3 hover:border-black/15"
-                >
-                  <div>
-                    <p className="font-semibold text-sm">
-                      {s.time} · {s.tourName}
-                    </p>
-                    <p className="text-xs text-[#8A8A8A] mt-0.5 inline-flex items-center gap-1">
-                      <Users size={12} aria-hidden />
-                      {s.boarded}/{s.pax} embarcados
-                    </p>
-                  </div>
-                  <ChevronRight size={18} className="text-[#8A8A8A]" aria-hidden />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      {rows.length === 0 ? (
+        <p className="text-sm text-[#8A8A8A] bg-white rounded-xl border border-black/5 px-4 py-5 text-center">
+          Nenhuma saída hoje.
+        </p>
+      ) : (
+        <ul className="space-y-2">
+          {rows.map((s) => (
+            <li key={s.id}>
+              <Link
+                href={`/vendedor/checkin/${s.id}`}
+                className="flex items-center justify-between gap-3 bg-white rounded-xl border border-black/5 px-4 py-3 hover:border-black/15"
+              >
+                <div>
+                  <p className="font-semibold text-sm">
+                    {s.time} · {s.tourName}
+                  </p>
+                  <p className="text-xs text-[#8A8A8A] mt-0.5 inline-flex items-center gap-1">
+                    <Users size={12} aria-hidden />
+                    {s.boarded}/{s.pax} embarcados
+                  </p>
+                </div>
+                <ChevronRight size={18} className="text-[#8A8A8A]" aria-hidden />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
