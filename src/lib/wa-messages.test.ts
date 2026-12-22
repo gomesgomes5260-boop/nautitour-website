@@ -161,6 +161,80 @@ describe('wa-messages', () => {
     }
   });
 
+  it('avisos (píer/horário/saída) saúdam com nome e emoji; greet: false vai direto', () => {
+    const pier = waPierChanged({
+      code: 'NTT-ABC123',
+      tourName: 'Escuna',
+      whenSuffix: '',
+      pierName: 'Porto Veleiro',
+      address: null,
+      mapsUrl: null,
+      firstName: 'Ana Luísa Silva',
+    });
+    expect(pier).toMatch(/Ana/);
+    expect(pier).toContain('👋');
+    expect(pier.split('\n')).toContain(''); // linha em branco entre as partes
+
+    const sch = waScheduleChanged({
+      code: 'NTT-ABC123',
+      tourName: 'Escuna',
+      oldWhen: 'qui, 31/12, 11:30',
+      newWhen: 'qui, 31/12, 12:00',
+      ticketUrl: 'https://x/t',
+      firstName: 'Ana',
+    });
+    expect(sch).toMatch(/Ana/);
+    expect(sch).toContain('👋');
+
+    const canc = waScheduleCancelled({
+      code: 'NTT-ABC123',
+      tourName: 'Escuna',
+      whenSuffix: '',
+      reason: 'mau tempo',
+      contactLabel: 'nossa equipe',
+      waUrl: 'https://wa.me/55',
+      firstName: 'Ana',
+    });
+    expect(canc).toMatch(/Ana/);
+    expect(canc).toContain('👋');
+
+    for (const direto of [
+      waPierChanged({
+        code: 'NTT-ABC123',
+        tourName: 'Escuna',
+        whenSuffix: '',
+        pierName: 'Porto Veleiro',
+        address: null,
+        mapsUrl: null,
+        firstName: 'Ana',
+        greet: false,
+      }),
+      waScheduleChanged({
+        code: 'NTT-ABC123',
+        tourName: 'Escuna',
+        oldWhen: 'a',
+        newWhen: 'b',
+        ticketUrl: 'https://x/t',
+        firstName: 'Ana',
+        greet: false,
+      }),
+      waScheduleCancelled({
+        code: 'NTT-ABC123',
+        tourName: 'Escuna',
+        whenSuffix: '',
+        reason: '',
+        contactLabel: 'nossa equipe',
+        waUrl: 'https://wa.me/55',
+        firstName: 'Ana',
+        greet: false,
+      }),
+    ]) {
+      expect(direto).not.toContain('👋');
+      expect(direto).not.toMatch(/Olá|Oi,/);
+      expect(direto).toContain('NTT-ABC123');
+    }
+  });
+
   it('variações: chamadas repetidas produzem textos diferentes', () => {
     const outs = new Set(
       Array.from({ length: 40 }, () =>

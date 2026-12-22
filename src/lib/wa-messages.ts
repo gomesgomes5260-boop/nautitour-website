@@ -21,6 +21,11 @@ function hi(firstName?: string | null): string {
   return pick(forms);
 }
 
+/** Linha de saudação com nome + emoji, seguida de linha em branco. */
+function hiLines(firstName?: string | null): string[] {
+  return [`${hi(firstName)} 👋`, ''];
+}
+
 function closing(): string {
   return pick([
     'Qualquer dúvida é só responder esta mensagem. 🙏',
@@ -227,16 +232,19 @@ export function waPierChanged(p: {
   pierName: string;
   address: string | null;
   mapsUrl: string | null;
+  firstName?: string | null;
+  greet?: boolean;
 }): string {
   return [
+    ...(p.greet === false ? [] : hiLines(p.firstName)),
     pick([
       `📍 *Mudança no local de embarque* — reserva *${p.code}*`,
       `📍 *Atenção: novo local de embarque* — reserva *${p.code}*`,
     ]),
     '',
     pick([
-      `O embarque do seu passeio *${p.tourName}*${p.whenSuffix} agora é no *${p.pierName}*${p.address ? ` — ${p.address}` : ''}.`,
-      `Seu passeio *${p.tourName}*${p.whenSuffix} passou a embarcar no *${p.pierName}*${p.address ? ` — ${p.address}` : ''}.`,
+      `O embarque do seu passeio *${p.tourName}*${p.whenSuffix} agora é no *${p.pierName}*${p.address ? ` — ${p.address}` : ''}. ✅`,
+      `Seu passeio *${p.tourName}*${p.whenSuffix} passou a embarcar no *${p.pierName}*${p.address ? ` — ${p.address}` : ''}. ✅`,
     ]),
     ...(p.mapsUrl ? ['', `🗺️ Como chegar: ${p.mapsUrl}`] : []),
   ].join('\n');
@@ -249,16 +257,24 @@ export function waScheduleChanged(p: {
   oldWhen: string;
   newWhen: string;
   ticketUrl: string;
+  firstName?: string | null;
+  greet?: boolean;
 }): string {
   return [
+    ...(p.greet === false ? [] : hiLines(p.firstName)),
     pick([
       `🗓️ *Mudança de horário* — reserva *${p.code}*`,
       `🗓️ *Novo horário do seu passeio* — reserva *${p.code}*`,
     ]),
     '',
     pick([
-      `Seu passeio *${p.tourName}* mudou de ${p.oldWhen} para *${p.newWhen}*.`,
-      `A saída do passeio *${p.tourName}* foi remarcada: de ${p.oldWhen} pra *${p.newWhen}*.`,
+      `Seu passeio *${p.tourName}* mudou de ${p.oldWhen} para *${p.newWhen}*. ✅`,
+      `A saída do passeio *${p.tourName}* foi remarcada: de ${p.oldWhen} pra *${p.newWhen}*. ✅`,
+    ]),
+    '',
+    pick([
+      'O resto da reserva continua igual.',
+      'Tudo o mais da sua reserva segue como estava.',
     ]),
     '',
     `🎫 Seu ticket continua o mesmo: ${p.ticketUrl}`,
@@ -273,18 +289,21 @@ export function waScheduleCancelled(p: {
   reason: string;
   contactLabel: string; // 'Fulano (seu vendedor)' | 'nossa equipe'
   waUrl: string;
+  firstName?: string | null;
+  greet?: boolean;
 }): string {
   return [
+    ...(p.greet === false ? [] : hiLines(p.firstName)),
     `⚠️ *Saída cancelada* — reserva *${p.code}*`,
     '',
     pick([
-      `Infelizmente a saída do passeio *${p.tourName}*${p.whenSuffix} foi cancelada${p.reason ? ` (${p.reason})` : ''}.`,
-      `Precisamos cancelar a saída do passeio *${p.tourName}*${p.whenSuffix}${p.reason ? ` (${p.reason})` : ''}. Pedimos desculpas pelo transtorno.`,
+      `Infelizmente a saída do passeio *${p.tourName}*${p.whenSuffix} foi cancelada${p.reason ? ` (${p.reason})` : ''}. 🙏`,
+      `Precisamos cancelar a saída do passeio *${p.tourName}*${p.whenSuffix}${p.reason ? ` (${p.reason})` : ''}. Pedimos desculpas pelo transtorno. 🙏`,
     ]),
     '',
     pick([
-      `Pra reagendar ou falar com ${p.contactLabel}, é só responder esta mensagem ou chamar: ${p.waUrl}`,
-      `Vamos te ajudar a reagendar — responda esta mensagem ou fale com ${p.contactLabel}: ${p.waUrl}`,
+      `💬 Pra reagendar ou falar com ${p.contactLabel}, é só responder esta mensagem ou chamar: ${p.waUrl}`,
+      `💬 Vamos te ajudar a reagendar — responda esta mensagem ou fale com ${p.contactLabel}: ${p.waUrl}`,
     ]),
   ].join('\n');
 }

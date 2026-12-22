@@ -8,7 +8,7 @@ import { isAdminUser } from '@/lib/admin';
 import { sendEmail } from '@/lib/email';
 import { renderScheduleChanged } from '@/lib/email-templates/schedule-changed';
 import { renderPierChanged } from '@/lib/email-templates/pier-changed';
-import { sendWhatsAppText } from '@/lib/openwa';
+import { sendWhatsAppText, hasRecentWaConversation } from '@/lib/openwa';
 import { waPierChanged, waScheduleChanged } from '@/lib/wa-messages';
 import { formatBrtDateTime } from '@/lib/team-notify';
 
@@ -100,6 +100,9 @@ export async function setPierAction(
             pierName: newPier.name,
             address: newPier.address,
             mapsUrl: newPier.google_maps_url,
+            firstName: customer?.full_name,
+            // Conversa recente (24h)? Vai direto ao assunto, sem saudação.
+            greet: !(await hasRecentWaConversation(customer?.phone)),
           })
         );
 
@@ -228,6 +231,11 @@ export async function editScheduleAction(
           oldWhen: formatBrtDateTime(a.old_departure_at),
           newWhen: formatBrtDateTime(a.new_departure_at),
           ticketUrl: `${siteUrl.replace(/\/$/, '')}/ticket/${encodeURIComponent(a.affected_booking_code)}`,
+          firstName: nameByCode.get(a.affected_booking_code),
+          // Conversa recente (24h)? Vai direto ao assunto, sem saudação.
+          greet: !(await hasRecentWaConversation(
+            phoneByCode.get(a.affected_booking_code)
+          )),
         })
       );
 
