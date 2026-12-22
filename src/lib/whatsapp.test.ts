@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { buildWaUrl, pickWhatsAppNumber, WHATSAPP_NUMBERS } from './whatsapp';
 
 describe('WHATSAPP_NUMBERS', () => {
-  it('tem os 4 números da equipe, só dígitos com DDI', () => {
-    expect(WHATSAPP_NUMBERS).toHaveLength(4);
+  it('tem os 5 números da equipe, só dígitos com DDI', () => {
+    expect(WHATSAPP_NUMBERS).toHaveLength(5);
     for (const n of WHATSAPP_NUMBERS) {
       expect(n).toMatch(/^55\d{10,11}$/);
     }
