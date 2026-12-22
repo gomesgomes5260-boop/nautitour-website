@@ -1348,6 +1348,40 @@ export type Database = {
         }
         Relationships: []
       }
+      wa_messages: {
+        Row: {
+          body: string | null
+          chat_id: string
+          created_at: string
+          from_me: boolean
+          id: string
+          message_type: string | null
+          wa_message_id: string
+          wa_timestamp: string
+        }
+        ComputedFields: never
+        Insert: {
+          body?: string | null
+          chat_id: string
+          created_at?: string
+          from_me?: boolean
+          id?: string
+          message_type?: string | null
+          wa_message_id: string
+          wa_timestamp: string
+        }
+        Update: {
+          body?: string | null
+          chat_id?: string
+          created_at?: string
+          from_me?: boolean
+          id?: string
+          message_type?: string | null
+          wa_message_id?: string
+          wa_timestamp?: string
+        }
+        Relationships: []
+      }
       whatsapp_clicks: {
         Row: {
           clicked_at: string
@@ -1712,6 +1746,10 @@ export type Database = {
       settle_seller_debt: { Args: { p_debt_id: string }; Returns: boolean }
       update_default_neto: {
         Args: { p_mode?: string; p_neto_cents: number }
+        Returns: number
+      }
+      wa_purge_old_messages: {
+        Args: Record<PropertyKey, never>
         Returns: number
       }
     }
