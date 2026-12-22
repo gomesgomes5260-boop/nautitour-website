@@ -52,7 +52,7 @@ export async function sendBookingCancelledEmail(
   // WhatsApp de cancelamento (best-effort) — vai antes do gate de e-mail,
   // pra alcançar também cliente sem e-mail real (placeholder .invalid).
   try {
-    const { sendWhatsAppText } = await import('@/lib/openwa');
+    const { sendWhatsAppText, hasRecentWaConversation } = await import('@/lib/openwa');
     const { waBookingCancelled } = await import('@/lib/wa-messages');
     const { formatBrtDateTime } = await import('@/lib/team-notify');
     await sendWhatsAppText(
@@ -65,6 +65,8 @@ export async function sendBookingCancelledEmail(
           ? ` (${formatBrtDateTime(schedule.departure_at)})`
           : '',
         hadPaid: (b.payments ?? []).some((p) => p.status === 'paid'),
+        // Conversa recente (24h)? Vai direto ao assunto, sem saudação.
+        greet: !(await hasRecentWaConversation(customer?.phone)),
       })
     );
   } catch (err) {
@@ -129,7 +131,7 @@ export async function sendBookingRefundedEmail(
 
   // WhatsApp de estorno (best-effort) — antes do gate de e-mail.
   try {
-    const { sendWhatsAppText } = await import('@/lib/openwa');
+    const { sendWhatsAppText, hasRecentWaConversation } = await import('@/lib/openwa');
     const { waRefundProcessed } = await import('@/lib/wa-messages');
     const { formatPriceCents } = await import('@/lib/team-notify');
     await sendWhatsAppText(
@@ -140,6 +142,8 @@ export async function sendBookingRefundedEmail(
         tourName: tour?.name ?? 'Nautitour',
         amount: formatPriceCents(refund.amountRefundedCents),
         partial: refund.amountRefundedCents < refund.totalPaidCents,
+        // Conversa recente (24h)? Vai direto ao assunto, sem saudação.
+        greet: !(await hasRecentWaConversation(customer?.phone)),
       })
     );
   } catch (err) {

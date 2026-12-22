@@ -45,6 +45,44 @@ export function waChatId(rawPhone?: string | null): string | null {
 }
 
 /**
+ * True quando já houve conversa com esse número nas últimas `windowHours`
+ * horas (mensagem enviada OU recebida), consultando as mensagens carregadas
+ * na sessão do OpenWA. Usado pra pular a saudação ("Olá! Aqui é da...")
+ * quando o papo já está rolando. Best-effort: qualquer falha retorna false
+ * (= manda com saudação, o comportamento antigo).
+ */
+export async function hasRecentWaConversation(
+  rawPhone: string | null | undefined,
+  windowHours = 24
+): Promise<boolean> {
+  const config = getConfig();
+  if (!config) return false;
+  const chatId = waChatId(rawPhone);
+  if (!chatId) return false;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
+    const res = await fetch(
+      `${config.url}/api/messages/getAll?chatId=${encodeURIComponent(chatId)}`,
+      { headers: { api_key: config.key }, signal: controller.signal }
+    );
+    clearTimeout(timer);
+    if (!res.ok) return false;
+    const json = (await res.json().catch(() => null)) as {
+      data?: Array<{ t?: number }> | string;
+    } | null;
+    if (!Array.isArray(json?.data)) return false;
+    const cutoff = Date.now() - windowHours * 60 * 60 * 1000;
+    return json.data.some(
+      (m) => typeof m?.t === 'number' && m.t * 1000 > cutoff
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Envia texto pro telefone informado. Best-effort: retorna false (e loga)
  * em qualquer falha — número inválido, env ausente, timeout, erro da API.
  */

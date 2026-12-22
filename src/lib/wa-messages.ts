@@ -4,6 +4,10 @@
 // em sequência (ex.: mudança de horário pra 40 reservas) não saírem idênticos
 // — padrão mais natural e menos cara de rajada pro antisspam do WhatsApp.
 // Conteúdo continua 100% transacional (código, link, data).
+//
+// `greet: false` (regra do dono, 22/dez): quando já houve conversa recente
+// com o número (ver hasRecentWaConversation em openwa.ts), a mensagem pula a
+// saudação/apresentação ("Olá! Aqui é da...") e vai direto ao assunto.
 
 function pick<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -38,10 +42,15 @@ export function waSellerBookingPix(p: {
   firstName: string;
   code: string;
   payUrl: string;
+  greet?: boolean;
 }): string {
   return [
-    `${hi(p.firstName)} ${pick(['Aqui é da *Nautitour* 🚤', 'Somos da *Nautitour* 🚤', 'Aqui quem fala é a *Nautitour* ⛵'])}`,
-    '',
+    ...(p.greet === false
+      ? []
+      : [
+          `${hi(p.firstName)} ${pick(['Aqui é da *Nautitour* 🚤', 'Somos da *Nautitour* 🚤', 'Aqui quem fala é a *Nautitour* ⛵'])}`,
+          '',
+        ]),
     pick([
       `Sua reserva *${p.code}* está quase confirmada — falta pagar o restante no PIX:`,
       `Falta só um passo pra garantir a reserva *${p.code}*: o pagamento do restante no PIX:`,
@@ -61,10 +70,15 @@ export function waSellerBookingConfirmed(p: {
   firstName: string;
   code: string;
   ticketUrl: string;
+  greet?: boolean;
 }): string {
   return [
-    `${hi(p.firstName)} ${pick(['Aqui é da *Nautitour* 🚤', 'Somos da *Nautitour* 🚤', 'Aqui quem fala é a *Nautitour* ⛵'])}`,
-    '',
+    ...(p.greet === false
+      ? []
+      : [
+          `${hi(p.firstName)} ${pick(['Aqui é da *Nautitour* 🚤', 'Somos da *Nautitour* 🚤', 'Aqui quem fala é a *Nautitour* ⛵'])}`,
+          '',
+        ]),
     pick([
       `Sua reserva *${p.code}* está confirmada! 🎉`,
       `Reserva *${p.code}* confirmada com sucesso! 🎉`,
@@ -122,18 +136,28 @@ export function waReminder(p: {
   when: string;
   pierLine: string | null;
   ticketUrl: string;
+  greet?: boolean;
 }): string {
   return [
-    pick([
-      '🚤 *Nautitour* — lembrete do seu passeio!',
-      '⛵ *Nautitour* — seu passeio está chegando!',
-      '🌊 *Nautitour* — amanhã tem passeio!',
-    ]),
-    '',
-    pick([
-      `${hi(p.firstName)} Seu passeio *${p.tourName}* é amanhã: ${p.when}.`,
-      `${hi(p.firstName)} Passando pra lembrar: amanhã é o seu passeio *${p.tourName}* — ${p.when}.`,
-    ]),
+    ...(p.greet === false
+      ? [
+          pick([
+            `🗓️ Lembrete: seu passeio *${p.tourName}* é amanhã — ${p.when}.`,
+            `🗓️ Passando pra lembrar: amanhã é o seu passeio *${p.tourName}*, ${p.when}.`,
+          ]),
+        ]
+      : [
+          pick([
+            '🚤 *Nautitour* — lembrete do seu passeio!',
+            '⛵ *Nautitour* — seu passeio está chegando!',
+            '🌊 *Nautitour* — amanhã tem passeio!',
+          ]),
+          '',
+          pick([
+            `${hi(p.firstName)} Seu passeio *${p.tourName}* é amanhã: ${p.when}.`,
+            `${hi(p.firstName)} Passando pra lembrar: amanhã é o seu passeio *${p.tourName}* — ${p.when}.`,
+          ]),
+        ]),
     ...(p.pierLine ? [p.pierLine] : []),
     `🎫 ${pick(['Seu ticket (QR de embarque):', 'Ticket de embarque:'])} ${p.ticketUrl}`,
     '',
@@ -148,11 +172,13 @@ export function waBookingCancelled(p: {
   tourName: string;
   whenSuffix: string; // ex.: ' (sáb, 02/01, 09:30)' ou ''
   hadPaid: boolean;
+  greet?: boolean;
 }): string {
+  const lead = p.greet === false ? '' : `${hi(p.firstName)} `;
   return [
     pick([
-      `${hi(p.firstName)} Sua reserva *${p.code}* do passeio *${p.tourName}*${p.whenSuffix} foi *cancelada*.`,
-      `${hi(p.firstName)} Confirmando: a reserva *${p.code}* (*${p.tourName}*${p.whenSuffix}) foi *cancelada*.`,
+      `${lead}Sua reserva *${p.code}* do passeio *${p.tourName}*${p.whenSuffix} foi *cancelada*.`,
+      `${lead}Confirmando: a reserva *${p.code}* (*${p.tourName}*${p.whenSuffix}) foi *cancelada*.`,
     ]),
     '',
     ...(p.hadPaid
@@ -175,11 +201,13 @@ export function waRefundProcessed(p: {
   tourName: string;
   amount: string; // já formatado
   partial: boolean;
+  greet?: boolean;
 }): string {
+  const lead = p.greet === false ? '' : `${hi(p.firstName)} `;
   return [
     pick([
-      `💸 ${hi(p.firstName)} O estorno${p.partial ? ' parcial' : ''} da sua reserva *${p.code}* (${p.tourName}) foi processado: *${p.amount}*.`,
-      `💸 ${hi(p.firstName)} Processamos o estorno${p.partial ? ' parcial' : ''} de *${p.amount}* da reserva *${p.code}* (${p.tourName}).`,
+      `💸 ${lead}O estorno${p.partial ? ' parcial' : ''} da sua reserva *${p.code}* (${p.tourName}) foi processado: *${p.amount}*.`,
+      `💸 ${lead}Processamos o estorno${p.partial ? ' parcial' : ''} de *${p.amount}* da reserva *${p.code}* (${p.tourName}).`,
     ]),
     '',
     pick([
