@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, Copy, Plus, QrCode, Trash2 } from 'lucide-react';
 import { createSellerBookingAction } from './actions';
+import SchedulePicker from './SchedulePicker';
 
 export type ScheduleOption = {
   id: string;
@@ -22,14 +23,6 @@ type Passenger = { full_name: string; is_child: boolean; is_free: boolean };
 
 const PRICE = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
-const DATE_TIME = new Intl.DateTimeFormat('pt-BR', {
-  timeZone: 'America/Sao_Paulo',
-  weekday: 'short',
-  day: '2-digit',
-  month: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-});
 
 const inputClass =
   'w-full border border-[var(--color-charcoal-200)] rounded-lg px-3 py-2 text-sm text-[var(--color-charcoal-900)] focus:outline-none focus:border-[var(--color-red-600)] focus:ring-2 focus:ring-[var(--color-red-100)] transition-colors';
@@ -315,21 +308,11 @@ export default function NovaReservaForm({
     <div className="rounded-2xl border border-[var(--color-charcoal-100)] bg-white p-6 space-y-6">
       <div>
         <label className={labelClass}>Saída *</label>
-        <select
+        <SchedulePicker
+          schedules={schedules}
           value={scheduleId}
-          onChange={(e) => setScheduleId(e.target.value)}
-          className={inputClass}
-        >
-          <option value="">Escolha data e horário</option>
-          {schedules.map((s) => (
-            <option key={s.id} value={s.id}>
-              {DATE_TIME.format(new Date(s.departureAt))} · {s.tourName}
-              {s.isTest ? ' (TESTE)' : ''} ·{' '}
-              {s.perSlot ? 'barco inteiro' : `${s.seatsAvailable} vagas`} ·{' '}
-              {s.unitPriceCents != null ? PRICE.format(s.unitPriceCents / 100) : ''}
-            </option>
-          ))}
-        </select>
+          onChange={setScheduleId}
+        />
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -352,7 +335,7 @@ export default function NovaReservaForm({
         </div>
         <div>
           <label className={labelClass}>
-            CPF {cobranca !== 'manual' ? '* (necessário pro PIX)' : '(opcional)'}
+            CPF do Cliente {cobranca !== 'manual' ? '* (necessário pro PIX)' : '(opcional)'}
           </label>
           <input
             inputMode="numeric"
@@ -374,53 +357,46 @@ export default function NovaReservaForm({
       </div>
 
       <div>
-        <div className="flex items-center justify-between gap-3 mb-2">
-          <label className={labelClass.replace(' mb-1', '')}>
-            Passageiros * — meia: 6 a 10 anos · free: até 5 anos (não paga)
-          </label>
-          <label className="flex items-center gap-1.5 text-xs font-semibold text-[var(--color-charcoal-700)] whitespace-nowrap">
+        <div className="mb-3">
+          <label className={labelClass.replace(' mb-1', '')}>Passageiros *</label>
+          <p className="text-xs text-[var(--color-charcoal-500)] mt-0.5">
+            meia: 6 a 10 anos · free: até 5 anos (não paga)
+          </p>
+          <label className="mt-2 flex items-center gap-2 rounded-lg border border-[var(--color-charcoal-100)] bg-[var(--color-charcoal-50)] px-3 py-2 text-xs font-semibold text-[var(--color-charcoal-700)]">
             <input
               type="checkbox"
               checked={nomesDepois}
               onChange={(e) => setNomesDepois(e.target.checked)}
             />
-            Só quantidades (cliente completa os nomes)
+            Só quantidades (cliente completa os nomes depois)
           </label>
         </div>
 
         {nomesDepois ? (
           <div className="space-y-2">
             <div className="grid grid-cols-3 gap-3">
-              <div>
-                <label className={labelClass}>Inteiras</label>
-                <input
-                  inputMode="numeric"
-                  value={qtdInteiras}
-                  onChange={(e) => setQtdInteiras(e.target.value)}
-                  className={inputClass}
-                  placeholder="0"
-                />
-              </div>
-              <div>
-                <label className={labelClass}>Meias (6–10)</label>
-                <input
-                  inputMode="numeric"
-                  value={qtdMeias}
-                  onChange={(e) => setQtdMeias(e.target.value)}
-                  className={inputClass}
-                  placeholder="0"
-                />
-              </div>
-              <div>
-                <label className={labelClass}>Free (até 5)</label>
-                <input
-                  inputMode="numeric"
-                  value={qtdFree}
-                  onChange={(e) => setQtdFree(e.target.value)}
-                  className={inputClass}
-                  placeholder="0"
-                />
-              </div>
+              {(
+                [
+                  ['Inteiras', qtdInteiras, setQtdInteiras],
+                  ['Meias (6–10)', qtdMeias, setQtdMeias],
+                  ['Free (até 5)', qtdFree, setQtdFree],
+                ] as const
+              ).map(([label, value, setValue]) => (
+                <div key={label}>
+                  <label className={labelClass}>{label}</label>
+                  <select
+                    value={value || '0'}
+                    onChange={(e) => setValue(e.target.value)}
+                    className={inputClass}
+                  >
+                    {Array.from({ length: 121 }, (_, n) => (
+                      <option key={n} value={String(n)}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ))}
             </div>
             <p className="text-xs text-[var(--color-charcoal-500)] leading-relaxed">
               O cliente completa os nomes pelo link do ticket, no celular dele

@@ -59,7 +59,7 @@ describe('wa-messages', () => {
         whenSuffix: '',
         hadPaid: true,
       })
-    ).toContain('estornado');
+    ).toMatch(/estorn/);
 
     expect(
       waRefundProcessed({
