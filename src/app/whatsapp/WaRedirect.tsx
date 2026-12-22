@@ -1,14 +1,16 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 
 /**
  * Redirect automático da landing /whatsapp: monta a URL do /api/wa com a
  * campanha (?c=…) e navega sozinho após ~1,2s — tempo da marca aparecer.
  * O botão fica como saída manual (e pro Google não ver página sem ação).
+ * O href é atualizado via ref (DOM direto) pra não cair no erro nº 7 do
+ * CLAUDE.md (react-hooks/set-state-in-effect).
  */
 export default function WaRedirect() {
-  const [target, setTarget] = useState('/api/wa?s=ads');
+  const linkRef = useRef<HTMLAnchorElement>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -17,7 +19,7 @@ export default function WaRedirect() {
       .replace(/[^a-z0-9-]/g, '')
       .slice(0, 40);
     const url = `/api/wa?s=${campaign ? `ads-${campaign}` : 'ads'}`;
-    setTarget(url);
+    if (linkRef.current) linkRef.current.href = url;
     const timer = setTimeout(() => {
       window.location.replace(url);
     }, 1200);
@@ -26,7 +28,8 @@ export default function WaRedirect() {
 
   return (
     <a
-      href={target}
+      ref={linkRef}
+      href="/api/wa?s=ads"
       className="inline-flex items-center justify-center gap-2 w-full rounded-full bg-[#25D366] px-6 py-4 text-base font-bold text-[#073B2A] shadow-[0_10px_30px_rgba(0,0,0,0.25)] hover:brightness-105"
     >
       {/* Ícone do WhatsApp (lucide 1.8 não tem ícones de marca) */}
