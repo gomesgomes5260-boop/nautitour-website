@@ -100,7 +100,7 @@ export default async function VendedorPerfilPage() {
       {/* Check-in (só operadores da equipe) */}
       {isOperator && (
         <Link
-          href="/admin/scan"
+          href="/vendedor/checkin"
           className="flex items-center gap-3.5 rounded-[28px] bg-white p-5"
         >
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#EFEFED]">

@@ -28,6 +28,34 @@ export async function middleware(request: NextRequest) {
   // Refresh session — required to keep auth cookies in sync
   await supabase.auth.getUser();
 
+  // Isolamento do subdomínio do hub: vendedor.nautitour.com.br é SÓ o hub
+  // do vendedor. Nenhuma rota do site ou do painel admin é servida por ele —
+  // tudo fora da allowlist volta pro hub. Exceção: /ticket* (links públicos
+  // de embarque/nomes). O check-in do operador vive DENTRO do hub
+  // (/vendedor/checkin, gate isAdminUser). A raiz '/' já reescreve pra
+  // /vendedor no next.config.
+  const host = request.headers.get('host')?.toLowerCase() ?? '';
+  if (host === 'vendedor.nautitour.com.br') {
+    const { pathname } = request.nextUrl;
+    const allowed =
+      pathname === '/' ||
+      pathname === '/vendedor' ||
+      pathname.startsWith('/vendedor/') ||
+      pathname === '/ticket' ||
+      pathname.startsWith('/ticket/');
+    if (!allowed) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/vendedor';
+      url.search = '';
+      const redirectResponse = NextResponse.redirect(url);
+      // Preserva os cookies de sessão renovados acima.
+      supabaseResponse.cookies.getAll().forEach((c) => {
+        redirectResponse.cookies.set(c.name, c.value);
+      });
+      return redirectResponse;
+    }
+  }
+
   return supabaseResponse;
 }
 
