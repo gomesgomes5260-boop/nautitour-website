@@ -88,7 +88,7 @@ export default async function CheckinSchedulePage({
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3 print:hidden">
         <Link
-          href="/vendedor/checkin"
+          href="/vendedor/checkin/passageiros"
           className="inline-flex items-center gap-1 text-sm font-semibold text-[#075A5E] hover:underline"
         >
           <ArrowLeft size={16} aria-hidden /> Voltar
