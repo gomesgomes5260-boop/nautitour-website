@@ -2,9 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 // Webhook do OpenWA (VPS): cada mensagem do WhatsApp da loja — recebida e
-// enviada — chega aqui e vira uma linha em `wa_messages` (migration 056),
-// que o canal Claude de atendimento lê pelo conector Supabase pra organizar
-// as conversas. Auth: query `k` tem que bater com OPENWA_KEY (a mesma chave
+// enviada — chegaria aqui e viraria uma linha em `wa_messages` (migration
+// 056). ⚠️ INERTE hoje: a imagem v5 da EASY API aceita a flag `--webhook`
+// mas não implementa o envio ("webhook registration parity is not yet
+// restored" nos logs). O espelho é preenchido por PULL via função SQL
+// `wa_sync()` (migration 057), rodada sob demanda pelo canal Claude de
+// atendimento. A rota fica pronta caso uma imagem futura volte a entregar
+// eventos. Auth: query `k` tem que bater com OPENWA_KEY (a mesma chave
 // compartilhada site↔servidor). Best-effort: resposta sempre rápida, falha
 // de banco não derruba nada (o espelho é auxiliar, o WhatsApp é a fonte).
 
