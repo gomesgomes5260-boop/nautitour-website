@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import WhatsAppIcon from './WhatsAppIcon';
 
-const HIDDEN_PREFIXES = ['/admin', '/checkout', '/reserva', '/blog/'];
+const HIDDEN_PREFIXES = ['/admin', '/checkout', '/reserva', '/blog/', '/whatsapp'];
 
 export default function WhatsAppFab() {
   const pathname = usePathname();

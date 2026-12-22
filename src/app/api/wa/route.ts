@@ -72,6 +72,11 @@ function messageFor(source: string, req: NextRequest): string | null {
       // Story/anúncio "Amanhã, 9h30 e 12h" (lote de lançamento, out/2026).
       return 'Olá! Vi o story da Escuna Estrela. Ainda tem lugar no passeio de amanhã?';
     default:
+      // Google Ads (`s=ads` / `s=ads-<campanha>`, página /whatsapp): vai
+      // SEMPRE pro número da loja (7880), fora do rodízio — decisão 22/dez.
+      if (ADS_SOURCE_RE.test(source)) {
+        return 'Olá! Quero fazer minha reserva do passeio. 🚤';
+      }
       // Posts e anúncios de redes sociais (`s=ig-…` / `s=meta-…`): texto genérico, contado por origem.
       if (/^(ig|meta)-[a-z0-9-]{1,40}$/.test(source)) {
         return 'Olá! Vi o post da Escuna Estrela e quero saber mais sobre o passeio.';
@@ -79,6 +84,11 @@ function messageFor(source: string, req: NextRequest): string | null {
       return null;
   }
 }
+
+// Campanhas de Google Ads caem no número da loja (Gabriel), que tem
+// atendimento via OpenWA — não entram no rodízio da equipe.
+const ADS_SOURCE_RE = /^ads(-[a-z0-9-]{1,40})?$/;
+const ADS_NUMBER = '5522992467880';
 
 export async function GET(req: NextRequest) {
   const source = req.nextUrl.searchParams.get('s') ?? '';
@@ -91,7 +101,8 @@ export async function GET(req: NextRequest) {
 
   // Sorteia o atendente AQUI pra registrar pra qual número o cliente foi
   // direcionado (pedido do admin, 05/ago) — o mesmo número vai no redirect.
-  const waNumber = pickWhatsAppNumber();
+  // Exceção: Google Ads vai fixo no número da loja.
+  const waNumber = ADS_SOURCE_RE.test(source) ? ADS_NUMBER : pickWhatsAppNumber();
 
   try {
     const admin = createAdminClient();
