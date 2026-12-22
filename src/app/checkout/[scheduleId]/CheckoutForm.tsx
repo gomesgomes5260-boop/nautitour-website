@@ -466,6 +466,11 @@ export default function CheckoutForm({
             </span>
           </span>
         </label>
+        <p className="mt-3 text-xs text-[var(--color-charcoal-500)] leading-relaxed">
+          Ao reservar, você concorda em receber as comunicações da sua reserva
+          (confirmação, ticket, lembretes e avisos de alteração) por e-mail e
+          WhatsApp nos contatos informados.
+        </p>
       </section>
 
       <section className="rounded-2xl bg-[var(--color-charcoal-900)] text-white p-6 sm:p-8">

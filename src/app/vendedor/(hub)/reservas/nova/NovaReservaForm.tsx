@@ -332,6 +332,10 @@ export default function NovaReservaForm({
             className={inputClass}
             placeholder="(22) 99999-9999"
           />
+          <p className="mt-1 text-[11px] text-[var(--color-charcoal-500)]">
+            Avise o cliente: ele recebe ticket, pagamento e avisos da reserva
+            por WhatsApp nesse número.
+          </p>
         </div>
         <div>
           <label className={labelClass}>
