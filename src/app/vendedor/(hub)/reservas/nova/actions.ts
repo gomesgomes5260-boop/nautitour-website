@@ -10,6 +10,12 @@ export type SellerBookingInput = {
   customerPhone: string;
   customerEmail: string | null;
   /**
+   * CPF do cliente — OBRIGATÓRIO no modo pix: a antifraude da Stone
+   * (Pagar.me) recusa a cobrança sem documento do pagador (mesma classe do
+   * caso billing_address do cartão, 12/ago). Opcional no manual.
+   */
+  customerCpf: string | null;
+  /**
    * full_name vazio = placeholder (voucher por quantidade — o cliente
    * completa os nomes pelo link do ticket). is_free = criança até 5 anos
    * (não paga); is_child = meia, 6 a 10 anos.
@@ -67,6 +73,19 @@ export async function createSellerBookingAction(
   }
   const chargeMode = input.chargeMode === 'pix' ? 'pix' : 'manual';
 
+  const { isValidCpf, normalizeCpf } = await import('@/lib/cpf');
+  const cpfRaw = input.customerCpf?.trim() || null;
+  if (chargeMode === 'pix' && !isValidCpf(cpfRaw)) {
+    return {
+      ok: false,
+      error: 'Informe o CPF do cliente — o PIX é recusado pela antifraude sem ele.',
+    };
+  }
+  if (cpfRaw && !isValidCpf(cpfRaw)) {
+    return { ok: false, error: 'CPF inválido — confira os dígitos.' };
+  }
+  const cpf = cpfRaw ? normalizeCpf(cpfRaw) : null;
+
   // Client user-scoped: a RPC valida is_seller(auth.uid()) por dentro.
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('seller_create_booking', {
@@ -106,6 +125,26 @@ export async function createSellerBookingAction(
   }
   const row = Array.isArray(data) ? data[0] : data;
   if (!row) return { ok: false, error: 'Falha ao criar reserva.' };
+
+  // Grava o CPF no cadastro do cliente (a RPC não tem esse parâmetro). É o
+  // documento que a cobrança PIX manda pra Pagar.me — sem ele a antifraude
+  // recusa. Best-effort com log: se falhar, o PIX avisa na hora de gerar.
+  if (cpf) {
+    try {
+      const { createAdminClient } = await import('@/lib/supabase/admin');
+      const adminClient = createAdminClient();
+      const { data: bk } = await adminClient
+        .from('bookings')
+        .select('customer_id')
+        .eq('booking_code', row.booking_code)
+        .maybeSingle();
+      if (bk?.customer_id) {
+        await adminClient.from('customers').update({ cpf }).eq('id', bk.customer_id);
+      }
+    } catch (err) {
+      console.error('[createSellerBookingAction] cpf update', err);
+    }
+  }
 
   // Aviso interno (reservas@) — reserva manual de vendedor também conta pra
   // equipe se preparar. Best-effort, nunca desfaz a reserva.

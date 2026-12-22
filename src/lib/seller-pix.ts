@@ -98,27 +98,68 @@ export async function ensurePixForSellerBooking(
   );
   const expiresIn = Math.max(60, Math.min(remainingSeconds, 7200));
 
-  try {
-    const order = await createPixOrder({
-      bookingId: booking.id,
-      bookingCode: booking.booking_code,
+  // Venda de vendedor sem e-mail usa placeholder RFC 2606 (.invalid) — a
+  // Pagar.me/antifraude não aceita; na COBRANÇA vai um alias real do nosso
+  // domínio (só roteia recibo do gateway; o cliente não recebe nada nele).
+  const chargeEmail = customer.email.endsWith('.invalid')
+    ? `pagamentos+${booking.booking_code.toLowerCase()}@nautitour.com.br`
+    : customer.email;
+
+  const description =
+    paidCents > 0
+      ? `${tour.name} — ${booking.booking_code} (restante)`
+      : `${tour.name} — ${booking.booking_code}`;
+
+  // attempt=0 usa a chave idempotente clássica (todas as chamadas devolvem o
+  // MESMO pedido/QR dentro do hold). Se esse pedido veio com a cobrança
+  // FALHA (ex.: antifraude recusou por falta de CPF), a idempotência
+  // devolveria o mesmo pedido morto pra sempre — aí o retry cria um pedido
+  // NOVO com chave única.
+  async function attempt(retry: boolean) {
+    return createPixOrder({
+      bookingId: booking!.id,
+      idempotencySuffix: retry ? `r${Date.now()}` : undefined,
+      bookingCode: booking!.booking_code,
       amountCents: chargeCents,
-      description:
-        paidCents > 0
-          ? `${tour.name} — ${booking.booking_code} (restante)`
-          : `${tour.name} — ${booking.booking_code}`,
+      description,
       customer: {
-        name: customer.full_name ?? customer.email,
-        email: customer.email,
-        phone: customer.phone ?? undefined,
-        document: customer.cpf ?? undefined,
+        name: customer!.full_name ?? chargeEmail,
+        email: chargeEmail,
+        phone: customer!.phone ?? undefined,
+        document: customer!.cpf ?? undefined,
       },
       expiresInSeconds: expiresIn,
     });
+  }
 
-    const tx = order.charges?.[0]?.last_transaction;
+  try {
+    let order = await attempt(false);
+    let tx = order.charges?.[0]?.last_transaction;
     if (!tx?.qr_code) {
-      return { ok: false, error: 'Pagar.me não retornou QR code' };
+      console.error(
+        '[ensurePixForSellerBooking] order sem QR — retry com chave nova',
+        booking.booking_code,
+        JSON.stringify(order).slice(0, 2000)
+      );
+      order = await attempt(true);
+      tx = order.charges?.[0]?.last_transaction;
+    }
+    if (!tx?.qr_code) {
+      console.error(
+        '[ensurePixForSellerBooking] retry também sem QR',
+        booking.booking_code,
+        JSON.stringify(order).slice(0, 2000)
+      );
+      const gatewayMsg =
+        tx?.gateway_response?.errors?.[0]?.message || tx?.acquirer_message || null;
+      return {
+        ok: false,
+        error: gatewayMsg
+          ? `O gateway recusou a cobrança: ${gatewayMsg}`
+          : customer.cpf
+            ? 'O gateway não gerou o PIX. Tente de novo em instantes.'
+            : 'O gateway não gerou o PIX — a antifraude costuma exigir o CPF do cliente. Edite a reserva adicionando o CPF ou refaça a venda com CPF.',
+      };
     }
     return {
       ok: true,
