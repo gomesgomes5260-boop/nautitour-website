@@ -375,36 +375,28 @@ export default function NovaReservaForm({
         {nomesDepois ? (
           <div className="space-y-2">
             <div className="grid grid-cols-3 gap-3">
-              <div>
-                <label className={labelClass}>Inteiras</label>
-                <input
-                  inputMode="numeric"
-                  value={qtdInteiras}
-                  onChange={(e) => setQtdInteiras(e.target.value)}
-                  className={inputClass}
-                  placeholder="0"
-                />
-              </div>
-              <div>
-                <label className={labelClass}>Meias (6–10)</label>
-                <input
-                  inputMode="numeric"
-                  value={qtdMeias}
-                  onChange={(e) => setQtdMeias(e.target.value)}
-                  className={inputClass}
-                  placeholder="0"
-                />
-              </div>
-              <div>
-                <label className={labelClass}>Free (até 5)</label>
-                <input
-                  inputMode="numeric"
-                  value={qtdFree}
-                  onChange={(e) => setQtdFree(e.target.value)}
-                  className={inputClass}
-                  placeholder="0"
-                />
-              </div>
+              {(
+                [
+                  ['Inteiras', qtdInteiras, setQtdInteiras],
+                  ['Meias (6–10)', qtdMeias, setQtdMeias],
+                  ['Free (até 5)', qtdFree, setQtdFree],
+                ] as const
+              ).map(([label, value, setValue]) => (
+                <div key={label}>
+                  <label className={labelClass}>{label}</label>
+                  <select
+                    value={value || '0'}
+                    onChange={(e) => setValue(e.target.value)}
+                    className={inputClass}
+                  >
+                    {Array.from({ length: 121 }, (_, n) => (
+                      <option key={n} value={String(n)}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ))}
             </div>
             <p className="text-xs text-[var(--color-charcoal-500)] leading-relaxed">
               O cliente completa os nomes pelo link do ticket, no celular dele
