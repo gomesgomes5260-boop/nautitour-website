@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { sendEmail } from '@/lib/email';
-import { sendWhatsAppText } from '@/lib/openwa';
+import { sendWhatsAppText, hasRecentWaConversation } from '@/lib/openwa';
 import { waReminder } from '@/lib/wa-messages';
 import { renderBookingReminder } from '@/lib/email-templates/booking-reminder';
 
@@ -120,6 +120,8 @@ export async function GET(req: Request) {
         ? `📍 Embarque: ${pier.name}${pier.address ? ` — ${pier.address}` : ''}`
         : null,
       ticketUrl,
+      // Conversa recente (24h) com o número? Pula a apresentação da marca.
+      greet: !(await hasRecentWaConversation(customer?.phone)),
     });
 
     // Placeholder de venda sem email (RFC 2606) — inentregável por e-mail.

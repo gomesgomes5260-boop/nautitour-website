@@ -187,7 +187,7 @@ export async function createSellerBookingAction(
   // foi por quantidade. Best-effort: no-op sem OPENWA_URL/KEY, nunca desfaz
   // a reserva.
   try {
-    const { sendWhatsAppText } = await import('@/lib/openwa');
+    const { sendWhatsAppText, hasRecentWaConversation } = await import('@/lib/openwa');
     const { waSellerBookingPix, waSellerBookingConfirmed, waNamesPendingBlock } =
       await import('@/lib/wa-messages');
     const siteUrl = (
@@ -196,17 +196,21 @@ export async function createSellerBookingAction(
     const code = encodeURIComponent(row.booking_code);
     const firstName = input.customerName.trim().split(/\s+/)[0];
     const pendingNames = passengers.some((p) => !p.full_name);
+    // Conversa recente (24h) com o número? Pula a saudação/apresentação.
+    const greet = !(await hasRecentWaConversation(input.customerPhone));
     let msg =
       chargeMode === 'pix'
         ? waSellerBookingPix({
             firstName,
             code: row.booking_code,
             payUrl: `${siteUrl}/p/${code}`,
+            greet,
           })
         : waSellerBookingConfirmed({
             firstName,
             code: row.booking_code,
             ticketUrl: `${siteUrl}/ticket/${code}`,
+            greet,
           });
     if (pendingNames) {
       msg += `\n${waNamesPendingBlock({ namesUrl: `${siteUrl}/ticket/${code}/nomes` })}`;
