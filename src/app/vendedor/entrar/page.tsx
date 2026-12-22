@@ -22,9 +22,11 @@ export default async function VendedorEntrarPage() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  let loggedNonSeller: string | null = null;
   if (user) {
     const seller = await getSellerForUser(user.id);
     if (seller) redirect('/vendedor');
+    loggedNonSeller = user.email ?? 'sua conta';
   }
 
   return (
@@ -52,6 +54,14 @@ export default async function VendedorEntrarPage() {
             Acesse suas vendas, comissões e seu link de indicação.
           </p>
         </div>
+
+        {loggedNonSeller && (
+          <div className="mb-6 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 leading-relaxed">
+            Você está logado como <strong>{loggedNonSeller}</strong>, mas essa
+            conta não tem perfil de vendedor. Entre abaixo com a conta de
+            vendedor, ou peça pro operador da Nautitour habilitar a sua.
+          </div>
+        )}
 
         <EntrarForm />
 
