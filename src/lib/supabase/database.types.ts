@@ -1752,6 +1752,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      wa_sync: { Args: Record<PropertyKey, never>; Returns: Json }
     }
     Enums: {
       booking_status:
