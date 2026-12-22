@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { sendEmail } from '@/lib/email';
+import { sendWhatsAppText } from '@/lib/openwa';
 import { renderBookingReminder } from '@/lib/email-templates/booking-reminder';
 
 export const dynamic = 'force-dynamic';
@@ -39,7 +40,7 @@ export async function GET(req: Request) {
       id, booking_code, passenger_count,
       tour:tours ( name ),
       schedule:tour_schedules!inner ( departure_at, pier:embarkation_piers ( name, address, google_maps_url, fee_cents ) ),
-      customer:customers ( email, full_name )
+      customer:customers ( email, full_name, phone )
       `
     )
     .eq('status', 'confirmed')
@@ -67,11 +68,15 @@ export async function GET(req: Request) {
       | { departure_at: string; pier: PierJoined | PierJoined[] | null }
       | { departure_at: string; pier: PierJoined | PierJoined[] | null }[]
       | null;
-    customer: { email: string; full_name: string | null } | { email: string; full_name: string | null }[] | null;
+    customer:
+      | { email: string; full_name: string | null; phone: string | null }
+      | { email: string; full_name: string | null; phone: string | null }[]
+      | null;
   };
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://nautitour-website.vercel.app';
   let sent = 0;
+  let waSent = 0;
   let skipped = 0;
   let failed = 0;
 
@@ -85,10 +90,42 @@ export async function GET(req: Request) {
       : null;
     const customer = Array.isArray(raw.customer) ? raw.customer[0] : raw.customer;
 
-    // Placeholder de venda sem email (RFC 2606) — inentregável, pula.
-    if (!customer?.email || customer.email.endsWith('.invalid') || !schedule?.departure_at) {
+    if (!schedule?.departure_at) {
       skipped++;
       // Marca mesmo assim pra não reprocessar a mesma reserva todo dia.
+      await admin
+        .from('bookings')
+        .update({ reminder_sent_at: new Date().toISOString() })
+        .eq('id', raw.id);
+      continue;
+    }
+
+    // Lembrete por WhatsApp (OpenWA) — no-op sem OPENWA_URL/KEY.
+    const ticketUrl = `${siteUrl.replace(/\/$/, '')}/ticket/${encodeURIComponent(raw.booking_code)}`;
+    const firstName = (customer?.full_name ?? '').trim().split(/\s+/)[0];
+    const whenBrt = new Intl.DateTimeFormat('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      weekday: 'long',
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(schedule.departure_at));
+    const waBody = [
+      '🚤 *Nautitour* — lembrete do seu passeio!',
+      '',
+      `Olá${firstName ? `, ${firstName}` : ''}! Seu passeio *${tour?.name ?? 'Nautitour'}* é amanhã: ${whenBrt}.`,
+      ...(pier ? [`📍 Embarque: ${pier.name}${pier.address ? ` — ${pier.address}` : ''}`] : []),
+      `🎫 Seu ticket (QR de embarque): ${ticketUrl}`,
+      '',
+      'Chegue com 30 minutos de antecedência. Até lá! 🌊',
+    ].join('\n');
+
+    // Placeholder de venda sem email (RFC 2606) — inentregável por e-mail.
+    // Manda só o WhatsApp (se tiver telefone) e marca pra não reprocessar.
+    if (!customer?.email || customer.email.endsWith('.invalid')) {
+      if (await sendWhatsAppText(customer?.phone, waBody)) waSent++;
+      else skipped++;
       await admin
         .from('bookings')
         .update({ reminder_sent_at: new Date().toISOString() })
@@ -111,12 +148,15 @@ export async function GET(req: Request) {
             feeCents: pier.fee_cents,
           }
         : null,
-      ticketUrl: `${siteUrl.replace(/\/$/, '')}/ticket/${encodeURIComponent(raw.booking_code)}`,
+      ticketUrl,
     });
 
     const result = await sendEmail({ to: customer.email, subject, html, text });
     if (result.ok) {
       sent++;
+      // WhatsApp junto com o e-mail (best-effort). Só dispara quando o e-mail
+      // foi, pra idempotência (reminder_sent_at) cobrir os dois canais.
+      if (await sendWhatsAppText(customer.phone, waBody)) waSent++;
       await admin
         .from('bookings')
         .update({ reminder_sent_at: new Date().toISOString() })
@@ -129,5 +169,12 @@ export async function GET(req: Request) {
     }
   }
 
-  return NextResponse.json({ ok: true, window: { startIso, endIso }, sent, skipped, failed });
+  return NextResponse.json({
+    ok: true,
+    window: { startIso, endIso },
+    sent,
+    waSent,
+    skipped,
+    failed,
+  });
 }
