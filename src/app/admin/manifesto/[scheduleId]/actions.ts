@@ -8,6 +8,9 @@ import { isAdminUser } from '@/lib/admin';
 import { sendEmail } from '@/lib/email';
 import { renderScheduleChanged } from '@/lib/email-templates/schedule-changed';
 import { renderPierChanged } from '@/lib/email-templates/pier-changed';
+import { sendWhatsAppText } from '@/lib/openwa';
+import { waPierChanged, waScheduleChanged } from '@/lib/wa-messages';
+import { formatBrtDateTime } from '@/lib/team-notify';
 
 async function requireAdmin() {
   const supabase = await createClient();
@@ -69,7 +72,7 @@ export async function setPierAction(
       .maybeSingle();
     const { data: bookings } = await admin
       .from('bookings')
-      .select('booking_code, passenger_count, customer:customers ( email, full_name )')
+      .select('booking_code, passenger_count, customer:customers ( email, full_name, phone )')
       .eq('tour_schedule_id', scheduleId)
       .in('status', ['pending_payment', 'confirmed']);
 
@@ -77,15 +80,33 @@ export async function setPierAction(
       const siteUrl =
         process.env.NEXT_PUBLIC_SITE_URL || 'https://nautitour-website.vercel.app';
       type CustJoined =
-        | { email: string; full_name: string | null }
-        | { email: string; full_name: string | null }[]
+        | { email: string; full_name: string | null; phone: string | null }
+        | { email: string; full_name: string | null; phone: string | null }[]
         | null;
       for (const b of bookings) {
         const cJ = (b as { customer?: CustJoined }).customer;
         const customer = Array.isArray(cJ) ? cJ[0] : cJ;
+
+        // WhatsApp (best-effort, no-op sem OPENWA_*) — alcança também quem
+        // não tem e-mail real.
+        const waOk = await sendWhatsAppText(
+          customer?.phone,
+          waPierChanged({
+            code: b.booking_code,
+            tourName,
+            whenSuffix: before?.departure_at
+              ? ` (${formatBrtDateTime(before.departure_at)})`
+              : '',
+            pierName: newPier.name,
+            address: newPier.address,
+            mapsUrl: newPier.google_maps_url,
+          })
+        );
+
         // Reserva de vendedor pode ter placeholder .invalid — inentregável.
         if (!customer?.email || customer.email.endsWith('.invalid')) {
-          skipped++;
+          if (waOk) notified++;
+          else skipped++;
           continue;
         }
         const { subject, html, text } = renderPierChanged({
@@ -181,20 +202,39 @@ export async function editScheduleAction(
     // Carrega nomes dos customers em batch
     const { data: bookings } = await admin
       .from('bookings')
-      .select('booking_code, customer:customers(full_name)')
+      .select('booking_code, customer:customers(full_name, phone)')
       .in('booking_code', affected.map((a) => a.affected_booking_code));
-    type CustJ = { full_name: string | null } | { full_name: string | null }[] | null;
+    type CustJ =
+      | { full_name: string | null; phone: string | null }
+      | { full_name: string | null; phone: string | null }[]
+      | null;
     const nameByCode = new Map<string, string>();
+    const phoneByCode = new Map<string, string | null>();
     for (const b of bookings ?? []) {
       const c = (b as { customer?: CustJ }).customer;
       const cu = Array.isArray(c) ? c[0] : c;
       nameByCode.set(b.booking_code, cu?.full_name ?? '');
+      phoneByCode.set(b.booking_code, cu?.phone ?? null);
     }
 
     for (const a of affected) {
+      // WhatsApp (best-effort, no-op sem OPENWA_*) — alcança também quem
+      // não tem e-mail real.
+      const waOk = await sendWhatsAppText(
+        phoneByCode.get(a.affected_booking_code),
+        waScheduleChanged({
+          code: a.affected_booking_code,
+          tourName,
+          oldWhen: formatBrtDateTime(a.old_departure_at),
+          newWhen: formatBrtDateTime(a.new_departure_at),
+          ticketUrl: `${siteUrl.replace(/\/$/, '')}/ticket/${encodeURIComponent(a.affected_booking_code)}`,
+        })
+      );
+
       // Reserva de vendedor pode ter placeholder .invalid — inentregável.
       if (!a.customer_email || a.customer_email.endsWith('.invalid')) {
-        skipped++;
+        if (waOk) notified++;
+        else skipped++;
         continue;
       }
       const { subject, html, text } = renderScheduleChanged({

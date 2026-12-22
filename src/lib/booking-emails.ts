@@ -25,7 +25,7 @@ export async function sendBookingCancelledEmail(
       booking_code,
       tour:tours ( name ),
       schedule:tour_schedules ( departure_at ),
-      customer:customers ( email, full_name ),
+      customer:customers ( email, full_name, phone ),
       payments:payments ( status )
       `
     )
@@ -38,18 +38,40 @@ export async function sendBookingCancelledEmail(
     tour: { name: string } | { name: string }[] | null;
     schedule: { departure_at: string } | { departure_at: string }[] | null;
     customer:
-      | { email: string; full_name: string | null }
-      | { email: string; full_name: string | null }[]
+      | { email: string; full_name: string | null; phone: string | null }
+      | { email: string; full_name: string | null; phone: string | null }[]
       | null;
     payments: { status: string }[] | null;
   };
   const b = data as unknown as Row;
   const customer = Array.isArray(b.customer) ? b.customer[0] : b.customer;
-  if (!customer?.email || customer.email.endsWith('.invalid')) return;
-
   const tour = Array.isArray(b.tour) ? b.tour[0] : b.tour;
   const schedule = Array.isArray(b.schedule) ? b.schedule[0] : b.schedule;
   const site = siteUrl();
+
+  // WhatsApp de cancelamento (best-effort) — vai antes do gate de e-mail,
+  // pra alcançar também cliente sem e-mail real (placeholder .invalid).
+  try {
+    const { sendWhatsAppText } = await import('@/lib/openwa');
+    const { waBookingCancelled } = await import('@/lib/wa-messages');
+    const { formatBrtDateTime } = await import('@/lib/team-notify');
+    await sendWhatsAppText(
+      customer?.phone,
+      waBookingCancelled({
+        firstName: (customer?.full_name ?? '').trim().split(/\s+/)[0],
+        code: b.booking_code,
+        tourName: tour?.name ?? 'Nautitour',
+        whenSuffix: schedule?.departure_at
+          ? ` (${formatBrtDateTime(schedule.departure_at)})`
+          : '',
+        hadPaid: (b.payments ?? []).some((p) => p.status === 'paid'),
+      })
+    );
+  } catch (err) {
+    console.error('[booking-emails] whatsapp cancel', err);
+  }
+
+  if (!customer?.email || customer.email.endsWith('.invalid')) return;
 
   const { renderBookingCancelled } = await import(
     '@/lib/email-templates/booking-cancelled'
@@ -85,7 +107,7 @@ export async function sendBookingRefundedEmail(
       `
       booking_code,
       tour:tours ( name ),
-      customer:customers ( email, full_name )
+      customer:customers ( email, full_name, phone )
       `
     )
     .eq('id', bookingId)
@@ -96,16 +118,35 @@ export async function sendBookingRefundedEmail(
     booking_code: string;
     tour: { name: string } | { name: string }[] | null;
     customer:
-      | { email: string; full_name: string | null }
-      | { email: string; full_name: string | null }[]
+      | { email: string; full_name: string | null; phone: string | null }
+      | { email: string; full_name: string | null; phone: string | null }[]
       | null;
   };
   const b = data as unknown as Row;
   const customer = Array.isArray(b.customer) ? b.customer[0] : b.customer;
-  if (!customer?.email || customer.email.endsWith('.invalid')) return;
-
   const tour = Array.isArray(b.tour) ? b.tour[0] : b.tour;
   const site = siteUrl();
+
+  // WhatsApp de estorno (best-effort) — antes do gate de e-mail.
+  try {
+    const { sendWhatsAppText } = await import('@/lib/openwa');
+    const { waRefundProcessed } = await import('@/lib/wa-messages');
+    const { formatPriceCents } = await import('@/lib/team-notify');
+    await sendWhatsAppText(
+      customer?.phone,
+      waRefundProcessed({
+        firstName: (customer?.full_name ?? '').trim().split(/\s+/)[0],
+        code: b.booking_code,
+        tourName: tour?.name ?? 'Nautitour',
+        amount: formatPriceCents(refund.amountRefundedCents),
+        partial: refund.amountRefundedCents < refund.totalPaidCents,
+      })
+    );
+  } catch (err) {
+    console.error('[booking-emails] whatsapp refund', err);
+  }
+
+  if (!customer?.email || customer.email.endsWith('.invalid')) return;
 
   const { renderBookingRefunded } = await import(
     '@/lib/email-templates/booking-refunded'
