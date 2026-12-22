@@ -149,38 +149,30 @@ export async function createSellerBookingAction(
   // a reserva.
   try {
     const { sendWhatsAppText } = await import('@/lib/openwa');
+    const { waSellerBookingPix, waSellerBookingConfirmed, waNamesPendingBlock } =
+      await import('@/lib/wa-messages');
     const siteUrl = (
       process.env.NEXT_PUBLIC_SITE_URL || 'https://nautitour-website.vercel.app'
     ).replace(/\/$/, '');
     const code = encodeURIComponent(row.booking_code);
     const firstName = input.customerName.trim().split(/\s+/)[0];
     const pendingNames = passengers.some((p) => !p.full_name);
-    const lines: string[] = [`Olá, ${firstName}! Aqui é da *Nautitour* 🚤`];
-    if (chargeMode === 'pix') {
-      lines.push(
-        '',
-        `Sua reserva *${row.booking_code}* está quase confirmada — falta pagar o restante no PIX:`,
-        `${siteUrl}/p/${code}`,
-        '',
-        '⏳ A vaga fica guardada por 1 hora (30 minutos quando o passeio é no mesmo dia).'
-      );
-    } else {
-      lines.push(
-        '',
-        `Sua reserva *${row.booking_code}* está confirmada! 🎉`,
-        `Seu ticket de embarque: ${siteUrl}/ticket/${code}`
-      );
-    }
+    let msg =
+      chargeMode === 'pix'
+        ? waSellerBookingPix({
+            firstName,
+            code: row.booking_code,
+            payUrl: `${siteUrl}/p/${code}`,
+          })
+        : waSellerBookingConfirmed({
+            firstName,
+            code: row.booking_code,
+            ticketUrl: `${siteUrl}/ticket/${code}`,
+          });
     if (pendingNames) {
-      lines.push(
-        '',
-        '✍️ Falta completar os nomes dos passageiros — leva 1 minuto:',
-        `${siteUrl}/ticket/${code}/nomes`,
-        '',
-        'Sem todos os nomes, o QR não libera o embarque.'
-      );
+      msg += `\n${waNamesPendingBlock({ namesUrl: `${siteUrl}/ticket/${code}/nomes` })}`;
     }
-    await sendWhatsAppText(input.customerPhone, lines.join('\n'));
+    await sendWhatsAppText(input.customerPhone, msg);
   } catch (err) {
     console.error('[createSellerBookingAction] whatsapp', err);
   }

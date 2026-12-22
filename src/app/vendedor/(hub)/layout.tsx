@@ -28,7 +28,15 @@ export default async function VendedorLayout({
   if (!user) redirect('/vendedor/entrar');
 
   const seller = await getSellerForUser(user.id);
-  if (!seller) redirect('/');
+  if (!seller) {
+    // NUNCA redirecionar pra '/': no subdomínio vendedor.nautitour.com.br a
+    // raiz reescreve de volta pra /vendedor e vira loop infinito
+    // (ERR_TOO_MANY_REDIRECTS). Admin logado vai pro painel; o resto cai na
+    // tela de entrada do hub, que mostra o aviso de conta sem perfil.
+    const { isAdminUser } = await import('@/lib/admin');
+    if (await isAdminUser(user.id)) redirect('/admin');
+    redirect('/vendedor/entrar');
+  }
 
   return (
     <div className="min-h-screen bg-[#EFEFED] text-[#141414]">

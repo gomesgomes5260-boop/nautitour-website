@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { sendEmail } from '@/lib/email';
 import { sendWhatsAppText } from '@/lib/openwa';
+import { waReminder } from '@/lib/wa-messages';
 import { renderBookingReminder } from '@/lib/email-templates/booking-reminder';
 
 export const dynamic = 'force-dynamic';
@@ -111,15 +112,15 @@ export async function GET(req: Request) {
       hour: '2-digit',
       minute: '2-digit',
     }).format(new Date(schedule.departure_at));
-    const waBody = [
-      '🚤 *Nautitour* — lembrete do seu passeio!',
-      '',
-      `Olá${firstName ? `, ${firstName}` : ''}! Seu passeio *${tour?.name ?? 'Nautitour'}* é amanhã: ${whenBrt}.`,
-      ...(pier ? [`📍 Embarque: ${pier.name}${pier.address ? ` — ${pier.address}` : ''}`] : []),
-      `🎫 Seu ticket (QR de embarque): ${ticketUrl}`,
-      '',
-      'Chegue com 30 minutos de antecedência. Até lá! 🌊',
-    ].join('\n');
+    const waBody = waReminder({
+      firstName,
+      tourName: tour?.name ?? 'Nautitour',
+      when: whenBrt,
+      pierLine: pier
+        ? `📍 Embarque: ${pier.name}${pier.address ? ` — ${pier.address}` : ''}`
+        : null,
+      ticketUrl,
+    });
 
     // Placeholder de venda sem email (RFC 2606) — inentregável por e-mail.
     // Manda só o WhatsApp (se tiver telefone) e marca pra não reprocessar.
