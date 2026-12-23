@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { tourIdsForKind } from '@/lib/tour-filter';
+import { paymentSummary, paymentSummaryApplies } from '@/lib/payment-summary';
 import AdminPrintButton from '@/components/AdminPrintButton';
 import ExportCsvButton from './ExportCsvButton';
 
@@ -100,9 +101,11 @@ export default async function AdminReservasPage({
       total_cents,
       currency,
       created_at,
+      amount_paid_cents,
       tour:tours ( name ),
       schedule:tour_schedules ( departure_at ),
-      customer:customers ( email, full_name )
+      customer:customers ( email, full_name ),
+      payments:payments ( amount_cents, status )
     `
     )
     .gte('created_at', `${from}T00:00:00Z`)
@@ -127,12 +130,14 @@ export default async function AdminReservasPage({
     total_cents: number;
     currency: string;
     created_at: string;
+    amount_paid_cents: number | null;
     tour: { name: string } | { name: string }[] | null;
     schedule: { departure_at: string } | { departure_at: string }[] | null;
     customer:
       | { email: string; full_name: string | null }
       | { email: string; full_name: string | null }[]
       | null;
+    payments: Array<{ amount_cents: number; status: string }> | null;
   };
 
   const rows = (data ?? []) as unknown as Joined[];
@@ -248,6 +253,13 @@ export default async function AdminReservasPage({
                 cls: 'bg-[var(--color-charcoal-100)] text-[var(--color-charcoal-700)]',
                 dot: 'bg-[var(--color-charcoal-400)]',
               };
+              const pay = paymentSummary({
+                totalCents: b.total_cents,
+                amountPaidCents: b.amount_paid_cents,
+                payments: b.payments,
+              });
+              const showPartial =
+                pay.state === 'partial' && paymentSummaryApplies(b.status);
               return (
                 <tr
                   key={b.id}
@@ -277,9 +289,20 @@ export default async function AdminReservasPage({
                       <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} aria-hidden />
                       {st.label}
                     </span>
+                    {showPartial && (
+                      <span className="block text-[10px] font-semibold text-amber-700 mt-1 whitespace-nowrap">
+                        {PRICE.format(pay.paidCents / 100)} pago · falta{' '}
+                        {PRICE.format(pay.dueCents / 100)}
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 print:px-1.5 print:py-1 text-right font-mono text-[var(--color-charcoal-900)]">
                     {PRICE.format(b.total_cents / 100)}
+                    {showPartial && (
+                      <span className="block text-[10px] font-semibold text-amber-700 font-sans">
+                        falta {PRICE.format(pay.dueCents / 100)}
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 print:px-1.5 print:py-1 text-right">
                     <Link

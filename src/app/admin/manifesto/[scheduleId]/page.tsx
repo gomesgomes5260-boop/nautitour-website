@@ -10,6 +10,12 @@ import CheckInButton from './CheckInButton';
 import AddSeatsButton from './AddSeatsButton';
 import type { Pier } from '@/lib/piers';
 import { getAdminLabels } from '@/lib/admin-directory';
+import { paymentSummary, paymentSummaryApplies } from '@/lib/payment-summary';
+
+const PRICE = new Intl.NumberFormat('pt-BR', {
+  style: 'currency',
+  currency: 'BRL',
+});
 
 export const dynamic = 'force-dynamic';
 
@@ -88,9 +94,12 @@ export default async function ManifestoSchedulePage({
       status,
       checked_in_at,
       checked_in_by,
+      total_cents,
+      amount_paid_cents,
       customer:customers ( full_name, email, phone ),
       seller:sellers ( full_name ),
-      passengers:booking_passengers ( full_name, document, is_child )
+      passengers:booking_passengers ( full_name, document, is_child ),
+      payments:payments ( amount_cents, status )
     `
     )
     .eq('tour_schedule_id', scheduleId)
@@ -104,6 +113,8 @@ export default async function ManifestoSchedulePage({
     status: string;
     checked_in_at: string | null;
     checked_in_by: string | null;
+    total_cents: number;
+    amount_paid_cents: number | null;
     customer:
       | { full_name: string | null; email: string; phone: string | null }
       | { full_name: string | null; email: string; phone: string | null }[]
@@ -114,6 +125,7 @@ export default async function ManifestoSchedulePage({
       document: string | null;
       is_child: boolean;
     }>;
+    payments: Array<{ amount_cents: number; status: string }> | null;
   };
   const rows = (bookings ?? []) as unknown as BookingRow[];
 
@@ -240,6 +252,13 @@ export default async function ManifestoSchedulePage({
               {rows.flatMap((b, bi) => {
                 const cust = Array.isArray(b.customer) ? b.customer[0] : b.customer;
                 const seller = Array.isArray(b.seller) ? b.seller[0] : b.seller;
+                const pay = paymentSummary({
+                  totalCents: b.total_cents,
+                  amountPaidCents: b.amount_paid_cents,
+                  payments: b.payments,
+                });
+                const owes =
+                  pay.state === 'partial' && paymentSummaryApplies(b.status);
                 return b.passengers.map((p, pi) => (
                   <tr key={`${b.id}-${pi}`} className="border-b border-gray-100">
                     <td className="py-2 pr-4 print:py-0.5 print:pr-2 text-gray-500">
@@ -250,6 +269,12 @@ export default async function ManifestoSchedulePage({
                       {pi === 0 && seller && (
                         <span className="block text-[10px] text-gray-500 font-sans">
                           vend.: {seller.full_name}
+                        </span>
+                      )}
+                      {pi === 0 && owes && (
+                        <span className="block text-[10px] font-sans font-bold text-amber-800">
+                          💰 falta {PRICE.format(pay.dueCents / 100)} (pagou{' '}
+                          {PRICE.format(pay.paidCents / 100)})
                         </span>
                       )}
                     </td>

@@ -7,6 +7,7 @@ import CancelButton from './CancelButton';
 import RefundButton from './RefundButton';
 import ResendEmailButton from './ResendEmailButton';
 import { getAdminLabels } from '@/lib/admin-directory';
+import { paymentSummary, paymentSummaryApplies } from '@/lib/payment-summary';
 
 export const dynamic = 'force-dynamic';
 
@@ -182,6 +183,13 @@ export default async function AdminBookingDetailPage({
   ]);
 
   const hasPaidPayment = b.payments.some((p) => p.status === 'paid');
+  // Visão consolidada: sinal na mão (vendedor) + cobranças pagas no Pagar.me.
+  const pay = paymentSummary({
+    totalCents: b.total_cents,
+    amountPaidCents: b.amount_paid_cents,
+    payments: b.payments,
+  });
+  const showPay = paymentSummaryApplies(b.status) && pay.state !== 'none';
   const lastPaidPayment = [...b.payments]
     .filter((p) => p.status === 'paid')
     .sort((a, c) => {
@@ -229,6 +237,26 @@ export default async function AdminBookingDetailPage({
                 {b.discount_cents > 0 && (
                   <span className="block text-xs font-semibold text-emerald-700">
                     cupom {b.coupon_code ?? '—'} · − {PRICE.format(b.discount_cents / 100)}
+                  </span>
+                )}
+                {showPay && pay.state === 'partial' && (
+                  <>
+                    <span className="block text-xs font-semibold text-emerald-700">
+                      ✓ pago {PRICE.format(pay.paidCents / 100)}
+                      {b.amount_paid_cents > 0 && b.manual_payment_method
+                        ? ` (na mão via ${b.manual_payment_method})`
+                        : b.amount_paid_cents > 0
+                          ? ' (na mão)'
+                          : ''}
+                    </span>
+                    <span className="inline-block text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5 mt-1">
+                      faltam pagar {PRICE.format(pay.dueCents / 100)}
+                    </span>
+                  </>
+                )}
+                {showPay && pay.state === 'full' && (
+                  <span className="block text-xs font-semibold text-emerald-700">
+                    ✓ pago integralmente
                   </span>
                 )}
               </span>

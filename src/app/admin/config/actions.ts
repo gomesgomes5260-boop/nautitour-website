@@ -158,7 +158,7 @@ async function sendScheduleCancelledEmails(
   const siteUrl =
     process.env.NEXT_PUBLIC_SITE_URL || 'https://nautitour-website.vercel.app';
 
-  const { sendWhatsAppText } = await import('@/lib/openwa');
+  const { sendWhatsAppText, hasRecentWaConversation } = await import('@/lib/openwa');
   const { waScheduleCancelled } = await import('@/lib/wa-messages');
   const { formatBrtDateTime } = await import('@/lib/team-notify');
 
@@ -184,6 +184,9 @@ async function sendScheduleCancelledEmails(
         reason,
         contactLabel: hasSellerWa ? `${b.sellerName} (seu vendedor)` : 'nossa equipe',
         waUrl,
+        firstName: b.customerName,
+        // Conversa recente (24h)? Vai direto ao assunto, sem saudação.
+        greet: !(await hasRecentWaConversation(b.customerPhone)),
       })
     );
 
