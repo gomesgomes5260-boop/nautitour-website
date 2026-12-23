@@ -1768,7 +1768,7 @@ export type Database = {
         | "preco_por_pessoa"
         | "nth_pessoa"
       inquiry_status: "new" | "contacted" | "won" | "lost"
-      payment_method: "pix" | "credit_card" | "boleto"
+      payment_method: "pix" | "credit_card" | "boleto" | "cash"
       payment_status: "pending" | "paid" | "failed" | "refunded" | "expired"
       schedule_status: "open" | "sold_out" | "cancelled"
       social_rede:
@@ -1925,7 +1925,7 @@ export const Constants = {
         "nth_pessoa",
       ],
       inquiry_status: ["new", "contacted", "won", "lost"],
-      payment_method: ["pix", "credit_card", "boleto"],
+      payment_method: ["pix", "credit_card", "boleto", "cash"],
       payment_status: ["pending", "paid", "failed", "refunded", "expired"],
       schedule_status: ["open", "sold_out", "cancelled"],
       social_rede: [

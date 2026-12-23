@@ -81,6 +81,9 @@ export async function attemptRefundAction(
     .select('pagarme_charge_id, status, amount_cents, payment_method')
     .eq('booking_id', booking.id)
     .eq('status', 'paid')
+    // Pagamento registrado na mão/loja não tem charge no Pagar.me — só
+    // cobranças de gateway são estornáveis por aqui.
+    .not('pagarme_charge_id', 'is', null)
     .order('paid_at', { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -178,5 +181,76 @@ export async function resendConfirmationEmailAction(
   });
 
   revalidatePath(`/admin/reservas/${bookingCode}`);
+  return { ok: true };
+}
+
+/**
+ * Registra que o CLIENTE pagou (parte d)o restante na loja — dinheiro, PIX
+ * ou cartão na maquininha. Vira uma linha PAGA em `payments`, sem ids do
+ * Pagar.me (raw_response marca a origem manual). NÃO mexe em
+ * bookings.amount_paid_cents: aquele campo é o sinal do vendedor e entra
+ * no cálculo de comissão.
+ */
+export async function registerStorePaymentAction(
+  bookingCode: string,
+  amountCents: number,
+  method: 'cash' | 'pix' | 'credit_card'
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { user } = await requireAdminAuthenticated();
+  const admin = createAdminClient();
+
+  if (!Number.isInteger(amountCents) || amountCents <= 0) {
+    return { ok: false, error: 'Valor inválido.' };
+  }
+  if (!['cash', 'pix', 'credit_card'].includes(method)) {
+    return { ok: false, error: 'Método inválido.' };
+  }
+
+  const { data: booking } = await admin
+    .from('bookings')
+    .select('id, status, total_cents, amount_paid_cents, payments:payments ( amount_cents, status )')
+    .eq('booking_code', bookingCode)
+    .maybeSingle();
+  if (!booking) return { ok: false, error: 'Reserva não encontrada' };
+  if (!['pending_payment', 'confirmed', 'completed'].includes(booking.status)) {
+    return { ok: false, error: `Reserva ${booking.status} não recebe pagamento.` };
+  }
+
+  const paidSoFar =
+    Math.max(0, booking.amount_paid_cents ?? 0) +
+    (booking.payments ?? [])
+      .filter((p) => p.status === 'paid')
+      .reduce((acc, p) => acc + p.amount_cents, 0);
+  const dueCents = Math.max(0, booking.total_cents - paidSoFar);
+  if (dueCents <= 0) {
+    return { ok: false, error: 'Esta reserva já está paga integralmente.' };
+  }
+  if (amountCents > dueCents) {
+    const falta = (dueCents / 100).toFixed(2).replace('.', ',');
+    return { ok: false, error: `Valor acima do que falta (R$ ${falta}).` };
+  }
+
+  const { error: payErr } = await admin.from('payments').insert({
+    booking_id: booking.id,
+    payment_method: method,
+    amount_cents: amountCents,
+    status: 'paid',
+    paid_at: new Date().toISOString(),
+    raw_response: { manual: true, channel: 'loja', recorded_by: user.id },
+  });
+  if (payErr) {
+    console.error('[registerStorePaymentAction] insert payment', payErr);
+    return { ok: false, error: payErr.message };
+  }
+
+  await admin.from('booking_events').insert({
+    booking_id: booking.id,
+    kind: 'manual_payment_recorded',
+    payload: { amount_cents: amountCents, method, channel: 'loja' },
+    actor_user_id: user.id,
+  });
+
+  revalidatePath(`/admin/reservas/${bookingCode}`);
+  revalidatePath('/admin/reservas');
   return { ok: true };
 }

@@ -6,6 +6,7 @@ import type { Database } from '@/lib/supabase/database.types';
 import CancelButton from './CancelButton';
 import RefundButton from './RefundButton';
 import ResendEmailButton from './ResendEmailButton';
+import RegisterStorePaymentButton from './RegisterStorePaymentButton';
 import { getAdminLabels } from '@/lib/admin-directory';
 import { paymentSummary, paymentSummaryApplies } from '@/lib/payment-summary';
 
@@ -53,6 +54,7 @@ const EVENT_LABEL: Record<string, string> = {
   checked_in: 'Check-in realizado (embarque)',
   pier_changed: 'Píer de embarque alterado',
   schedule_changed: 'Horário da saída alterado',
+  manual_payment_recorded: 'Pagamento recebido na loja',
 };
 
 const DATETIME = new Intl.DateTimeFormat('pt-BR', {
@@ -190,8 +192,10 @@ export default async function AdminBookingDetailPage({
     payments: b.payments,
   });
   const showPay = paymentSummaryApplies(b.status) && pay.state !== 'none';
+  // Estorno via Pagar.me só vale pra cobrança de gateway (com charge id) —
+  // pagamento registrado na mão/loja não é estornável por aqui.
   const lastPaidPayment = [...b.payments]
-    .filter((p) => p.status === 'paid')
+    .filter((p) => p.status === 'paid' && p.pagarme_charge_id)
     .sort((a, c) => {
       const ka = a.paid_at ?? a.created_at;
       const kc = c.paid_at ?? c.created_at;
@@ -199,7 +203,9 @@ export default async function AdminBookingDetailPage({
     })[0];
   const totalPaidCents = lastPaidPayment?.amount_cents ?? 0;
   const isCancellable = !['cancelled', 'refunded', 'completed'].includes(b.status);
-  const canRefund = hasPaidPayment && b.status !== 'refunded';
+  const canRefund = !!lastPaidPayment && b.status !== 'refunded';
+  const canRegisterPayment =
+    pay.dueCents > 0 && ['confirmed', 'completed'].includes(b.status);
   const canResendEmail = b.status === 'confirmed';
 
   return (
@@ -418,7 +424,12 @@ export default async function AdminBookingDetailPage({
                         {DATETIME.format(new Date(p.paid_at ?? p.created_at))}
                       </td>
                       <td className="py-2 pr-4 capitalize text-[var(--color-charcoal-900)]">
-                        {p.payment_method}
+                        {p.payment_method === 'cash' ? 'dinheiro' : p.payment_method}
+                        {!p.pagarme_charge_id && (
+                          <span className="ml-1 text-xs normal-case text-[var(--color-charcoal-500)]">
+                            (na loja)
+                          </span>
+                        )}
                       </td>
                       <td className="py-2 pr-4 font-mono text-[var(--color-charcoal-900)]">
                         {PRICE.format(p.amount_cents / 100)}
@@ -443,6 +454,12 @@ export default async function AdminBookingDetailPage({
               Ações
             </h2>
             <div className="space-y-3">
+              {canRegisterPayment && (
+                <RegisterStorePaymentButton
+                  bookingCode={b.booking_code}
+                  dueCents={pay.dueCents}
+                />
+              )}
               {canResendEmail && <ResendEmailButton bookingCode={b.booking_code} />}
               {isCancellable && (
                 <CancelButton bookingCode={b.booking_code} isPaid={hasPaidPayment} />
@@ -453,7 +470,7 @@ export default async function AdminBookingDetailPage({
                   totalPaidCents={totalPaidCents}
                 />
               )}
-              {!isCancellable && !canRefund && !canResendEmail && (
+              {!isCancellable && !canRefund && !canResendEmail && !canRegisterPayment && (
                 <p className="text-sm text-[var(--color-charcoal-500)]">
                   Nenhuma ação disponível neste estado.
                 </p>
