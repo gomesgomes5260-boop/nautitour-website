@@ -96,6 +96,7 @@ const ADS_SOURCE_RE = /^ads(-[a-z0-9-]{1,40})?$/;
 const ADS_NUMBER = '5522992467880';
 const ADS_TARGETS: Record<string, string> = {
   thaina: '5522997734466', // Thainá
+  kaline: '5522999963664', // Kaline
 };
 
 function adsNumberFor(source: string): string {
