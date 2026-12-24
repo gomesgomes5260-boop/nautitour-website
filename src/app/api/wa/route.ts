@@ -72,8 +72,9 @@ function messageFor(source: string, req: NextRequest): string | null {
       // Story/anúncio "Amanhã, 9h30 e 12h" (lote de lançamento, out/2026).
       return 'Olá! Vi o story da Escuna Estrela. Ainda tem lugar no passeio de amanhã?';
     default:
-      // Google Ads (`s=ads` / `s=ads-<campanha>`, página /whatsapp): vai
-      // SEMPRE pro número da loja (7880), fora do rodízio — decisão 22/dez.
+      // Google Ads (`s=ads` / `s=ads-<campanha>`, página /whatsapp): número
+      // fixo fora do rodízio — loja (7880) por padrão, ou o atendente da
+      // campanha quando ela começa com o nome dele (ver ADS_TARGETS).
       if (ADS_SOURCE_RE.test(source)) {
         return 'Olá! Quero fazer minha reserva do passeio. 🚤';
       }
@@ -85,10 +86,22 @@ function messageFor(source: string, req: NextRequest): string | null {
   }
 }
 
-// Campanhas de Google Ads caem no número da loja (Gabriel), que tem
-// atendimento via OpenWA — não entram no rodízio da equipe.
+// Campanhas de Google Ads caem num número FIXO (não entram no rodízio da
+// equipe). Padrão: loja (7880, Gabriel, com atendimento via OpenWA).
+// Campanha que começa com o nome de um atendente mapeado vai pro número
+// dele, com o clique contado na própria origem (ex.: /whatsapp?c=thaina
+// → source ads-thaina → WhatsApp da Thainá). `c=7880` não está no mapa,
+// então continua caindo na loja — anúncio ligado não muda de destino.
 const ADS_SOURCE_RE = /^ads(-[a-z0-9-]{1,40})?$/;
 const ADS_NUMBER = '5522992467880';
+const ADS_TARGETS: Record<string, string> = {
+  thaina: '5522997734466', // Thainá
+};
+
+function adsNumberFor(source: string): string {
+  const key = source.replace(/^ads-?/, '').split('-')[0];
+  return ADS_TARGETS[key] ?? ADS_NUMBER;
+}
 
 export async function GET(req: NextRequest) {
   const source = req.nextUrl.searchParams.get('s') ?? '';
@@ -101,8 +114,10 @@ export async function GET(req: NextRequest) {
 
   // Sorteia o atendente AQUI pra registrar pra qual número o cliente foi
   // direcionado (pedido do admin, 05/ago) — o mesmo número vai no redirect.
-  // Exceção: Google Ads vai fixo no número da loja.
-  const waNumber = ADS_SOURCE_RE.test(source) ? ADS_NUMBER : pickWhatsAppNumber();
+  // Exceção: Google Ads vai fixo (loja, ou o atendente da campanha).
+  const waNumber = ADS_SOURCE_RE.test(source)
+    ? adsNumberFor(source)
+    : pickWhatsAppNumber();
 
   try {
     const admin = createAdminClient();
