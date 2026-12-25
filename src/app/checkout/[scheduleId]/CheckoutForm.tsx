@@ -16,7 +16,10 @@ import { useCookieConsent } from '@/lib/use-cookie-consent';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-type Passenger = { full_name: string; document: string; is_child: boolean };
+// kind: inteira (adulto) | meia (6–10 anos, paga metade) | free (até 5
+// anos, não paga mas ocupa vaga — exige uma inteira na mesma reserva).
+type PassengerKind = 'inteira' | 'meia' | 'free';
+type Passenger = { full_name: string; document: string; kind: PassengerKind };
 
 type Props = {
   scheduleId: string;
@@ -52,7 +55,7 @@ export default function CheckoutForm({
     cpf: '',
   });
   const [passengers, setPassengers] = useState<Passenger[]>([
-    { full_name: '', document: '', is_child: false },
+    { full_name: '', document: '', kind: 'inteira' },
   ]);
   const [notes, setNotes] = useState('');
   // Código de indicação do vendedor — pré-preenchido pelo cookie do link
@@ -76,8 +79,9 @@ export default function CheckoutForm({
   // sem setState síncrono no effect (regra react-hooks/set-state-in-effect).
   const couponPending = appliedCode !== null && couponPreview === null;
 
-  const inteiras = passengers.filter((p) => !p.is_child).length;
-  const meias = passengers.length - inteiras;
+  const inteiras = passengers.filter((p) => p.kind === 'inteira').length;
+  const meias = passengers.filter((p) => p.kind === 'meia').length;
+  const frees = passengers.filter((p) => p.kind === 'free').length;
 
   useEffect(() => {
     if (!appliedCode) return;
@@ -160,8 +164,13 @@ export default function CheckoutForm({
     });
   };
 
+  // Mesma conta do servidor (create_booking_pending): inteira = preço
+  // cheio, meia = metade (divisão inteira), free = R$ 0 (mas ocupa vaga).
+  const meiaCents = Math.floor(unitPriceCents / 2);
   const total =
-    pricingMode === 'per_slot' ? unitPriceCents : unitPriceCents * passengers.length;
+    pricingMode === 'per_slot'
+      ? unitPriceCents
+      : unitPriceCents * inteiras + meiaCents * meias;
 
   const updatePassenger = (idx: number, patch: Partial<Passenger>) => {
     setPassengers((prev) => prev.map((p, i) => (i === idx ? { ...p, ...patch } : p)));
@@ -183,6 +192,14 @@ export default function CheckoutForm({
       setError('Informe o nome de cada passageiro.');
       return;
     }
+    // Regra: criança grátis (até 5 anos) só embarca acompanhada de um
+    // adulto com passagem inteira na mesma reserva.
+    if (frees > 0 && inteiras === 0) {
+      setError(
+        'Criança grátis (até 5 anos) precisa de um adulto (passagem inteira) na mesma reserva.'
+      );
+      return;
+    }
     if (!turnstileToken) {
       setError('Aguarde a verificação anti-spam carregar.');
       return;
@@ -201,7 +218,8 @@ export default function CheckoutForm({
         passengers: passengers.map((p) => ({
           full_name: p.full_name,
           document: p.document || undefined,
-          is_child: p.is_child,
+          is_child: p.kind === 'meia',
+          is_free: p.kind === 'free',
         })),
         turnstileToken,
         marketingOptIn,
@@ -309,7 +327,7 @@ export default function CheckoutForm({
               onClick={() =>
                 setPassengers((p) =>
                   p.length < maxPassengers
-                    ? [...p, { full_name: '', document: '', is_child: false }]
+                    ? [...p, { full_name: '', document: '', kind: 'inteira' as const }]
                     : p
                 )
               }
@@ -352,15 +370,27 @@ export default function CheckoutForm({
                   />
                 </Field>
               </div>
-              <label className="flex items-center gap-2 mt-3 text-sm text-[var(--color-charcoal-700)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={p.is_child}
-                  onChange={(e) => updatePassenger(idx, { is_child: e.target.checked })}
-                  className="w-4 h-4 rounded border-[var(--color-charcoal-300)] accent-[var(--color-red-600)]"
-                />
-                Criança (até 10 anos — meia)
-              </label>
+              <div className="mt-3 max-w-sm">
+                <Field label="Tipo de passagem">
+                  <select
+                    value={p.kind}
+                    onChange={(e) =>
+                      updatePassenger(idx, { kind: e.target.value as PassengerKind })
+                    }
+                    className={`${inputClass} bg-white`}
+                  >
+                    <option value="inteira">Inteira (a partir de 11 anos)</option>
+                    <option value="meia">Meia — criança de 6 a 10 anos</option>
+                    <option value="free">Grátis — criança até 5 anos</option>
+                  </select>
+                </Field>
+                {p.kind === 'free' && (
+                  <p className="text-xs text-[var(--color-charcoal-500)] mt-1.5">
+                    Não paga, mas ocupa uma vaga — e precisa de um adulto com
+                    passagem inteira na mesma reserva.
+                  </p>
+                )}
+              </div>
             </div>
           ))}
         </div>
@@ -482,8 +512,17 @@ export default function CheckoutForm({
             </span>
           ) : (
             <span>
-              {passengers.length} {passengers.length === 1 ? 'passageiro' : 'passageiros'} ×{' '}
-              {PRICE_FORMATTER.format(unitPriceCents / 100)}
+              {[
+                inteiras > 0
+                  ? `${inteiras} inteira${inteiras === 1 ? '' : 's'} × ${PRICE_FORMATTER.format(unitPriceCents / 100)}`
+                  : null,
+                meias > 0
+                  ? `${meias} meia${meias === 1 ? '' : 's'} × ${PRICE_FORMATTER.format(meiaCents / 100)}`
+                  : null,
+                frees > 0 ? `${frees} grátis (até 5 anos)` : null,
+              ]
+                .filter(Boolean)
+                .join(' + ')}
             </span>
           )}
         </div>

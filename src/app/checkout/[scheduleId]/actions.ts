@@ -20,7 +20,10 @@ export type CreateBookingInput = {
   passengers: Array<{
     full_name: string;
     document?: string;
+    /** Meia: criança de 6 a 10 anos (paga metade). */
     is_child?: boolean;
+    /** Free: criança até 5 anos — não paga, ocupa vaga, exige uma inteira. */
+    is_free?: boolean;
   }>;
   turnstileToken: string | null;
   /** Checkbox "quero receber ofertas por e-mail" (LGPD opt-in). */
@@ -101,6 +104,7 @@ export async function createBookingAction(
       full_name: p.full_name.trim(),
       document: p.document?.trim() || null,
       is_child: !!p.is_child,
+      is_free: !!p.is_free,
     })),
     p_seller_code: input.sellerCode?.trim() ? normalizeRefCode(input.sellerCode) : undefined,
     p_coupon_code: input.couponCode?.trim()
