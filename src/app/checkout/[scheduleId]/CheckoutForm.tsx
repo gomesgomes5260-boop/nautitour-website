@@ -359,7 +359,7 @@ export default function CheckoutForm({
                   onChange={(e) => updatePassenger(idx, { is_child: e.target.checked })}
                   className="w-4 h-4 rounded border-[var(--color-charcoal-300)] accent-[var(--color-red-600)]"
                 />
-                Criança (até 12 anos)
+                Criança (até 10 anos — meia)
               </label>
             </div>
           ))}
