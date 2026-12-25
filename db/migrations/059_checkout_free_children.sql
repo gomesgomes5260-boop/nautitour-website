@@ -1,0 +1,24 @@
+-- 059: criança free (até 5 anos) no checkout público.
+--
+-- Regras do dono (25/dez):
+--   * meia-entrada: criança de 6 a 10 anos (paga metade) — o rótulo do
+--     checkout dizia 12, corrigido na PR do rótulo;
+--   * free: criança até 5 anos NÃO paga mas OCUPA VAGA (conta em
+--     passenger_count, seats_taken e capacidade);
+--   * free exige pelo menos UMA INTEIRA (adulto) na mesma reserva — a
+--     função levanta exceção em português quando não há.
+--
+-- Mudanças em create_booking_pending (substituição completa da função):
+--   * p_passengers aceita `is_free` por passageiro; free = is_free
+--     (independente de is_child), meia = is_child sem is_free;
+--   * total = inteiras × preço + meias × (preço/2); free não soma;
+--   * cupom segue considerando só pagantes (inteiras/meias);
+--   * booking_passengers grava is_free (coluna já existia do fluxo do
+--     vendedor, migration 024+).
+--
+-- O form do vendedor (seller_create_booking) já tinha free com regra
+-- própria ("pelo menos 1 pagante") — não foi alterado.
+--
+-- Aplicada via MCP em 25/dez/2026 (migration `checkout_free_children`).
+-- Fonte completa da função: ver a migration no histórico do Supabase
+-- (supabase_migrations.schema_migrations) — este arquivo é doc de rastreio.

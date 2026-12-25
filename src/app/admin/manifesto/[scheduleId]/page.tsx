@@ -98,7 +98,7 @@ export default async function ManifestoSchedulePage({
       amount_paid_cents,
       customer:customers ( full_name, email, phone ),
       seller:sellers ( full_name ),
-      passengers:booking_passengers ( full_name, document, is_child ),
+      passengers:booking_passengers ( full_name, document, is_child, is_free ),
       payments:payments ( amount_cents, status )
     `
     )
@@ -124,6 +124,7 @@ export default async function ManifestoSchedulePage({
       full_name: string;
       document: string | null;
       is_child: boolean;
+      is_free: boolean;
     }>;
     payments: Array<{ amount_cents: number; status: string }> | null;
   };
@@ -283,7 +284,11 @@ export default async function ManifestoSchedulePage({
                       {p.document ?? '—'}
                     </td>
                     <td className="py-2 pr-4 print:py-0.5 print:pr-2 text-gray-700">
-                      {p.is_child ? 'Criança' : 'Adulto'}
+                      {p.is_free
+                        ? 'Grátis (até 5)'
+                        : p.is_child
+                          ? 'Meia (6–10)'
+                          : 'Inteira'}
                     </td>
                     <td className="py-2 pr-4 print:py-0.5 print:pr-2 text-gray-700">
                       {pi === 0

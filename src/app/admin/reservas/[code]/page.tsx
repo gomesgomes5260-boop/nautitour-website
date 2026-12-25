@@ -106,7 +106,7 @@ export default async function AdminBookingDetailPage({
       tour:tours ( name, slug ),
       schedule:tour_schedules ( id, departure_at, capacity, status ),
       customer:customers ( full_name, email, phone, cpf ),
-      passengers:booking_passengers ( full_name, document, birth_date, is_child ),
+      passengers:booking_passengers ( full_name, document, birth_date, is_child, is_free ),
       payments:payments ( id, payment_method, amount_cents, status, paid_at, pagarme_charge_id, created_at )
       `
     )
@@ -153,6 +153,7 @@ export default async function AdminBookingDetailPage({
       document: string | null;
       birth_date: string | null;
       is_child: boolean;
+      is_free: boolean;
     }>;
     payments: Array<{
       id: string;
@@ -387,7 +388,11 @@ export default async function AdminBookingDetailPage({
                       {p.document ?? '—'}
                     </td>
                     <td className="py-2 pr-4 text-[var(--color-charcoal-700)]">
-                      {p.is_child ? 'Criança' : 'Adulto'}
+                      {p.is_free
+                        ? 'Grátis (até 5)'
+                        : p.is_child
+                          ? 'Meia (6–10)'
+                          : 'Inteira'}
                     </td>
                   </tr>
                 ))}
