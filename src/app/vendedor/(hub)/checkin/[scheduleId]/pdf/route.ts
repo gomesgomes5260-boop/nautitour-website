@@ -44,6 +44,54 @@ function safe(text: string): string {
   return text.replace(/[^\x00-\xFF\u0152\u0153\u2013\u2014\u2018\u2019\u201C\u201D]/g, '?');
 }
 
+// País deduzido do código do telefone (pedido do dono 26/dez): +55 →
+// Brasil, +54 → Argentina etc. Número local sem DDI conta como Brasil.
+const DDI_COUNTRY: Record<string, string> = {
+  '55': 'Brasil',
+  '54': 'Argentina',
+  '598': 'Uruguai',
+  '595': 'Paraguai',
+  '56': 'Chile',
+  '51': 'Peru',
+  '57': 'Colômbia',
+  '58': 'Venezuela',
+  '591': 'Bolívia',
+  '593': 'Equador',
+  '52': 'México',
+  '1': 'EUA/Canadá',
+  '351': 'Portugal',
+  '34': 'Espanha',
+  '33': 'França',
+  '39': 'Itália',
+  '49': 'Alemanha',
+  '44': 'Reino Unido',
+};
+function countryFromPhone(phone: string | null | undefined): string {
+  if (!phone) return '';
+  const hasPlus = phone.trim().startsWith('+');
+  const digits = phone.replace(/\D/g, '');
+  if (!digits) return '';
+  // Sem DDI explícito: 10-11 dígitos é número BR local (DDD + número).
+  if (!hasPlus && (digits.length === 10 || digits.length === 11)) return 'Brasil';
+  const intl = hasPlus ? digits : digits.length >= 12 ? digits : '';
+  if (!intl) return 'Brasil';
+  for (const len of [3, 2, 1]) {
+    const c = DDI_COUNTRY[intl.slice(0, len)];
+    if (c) return c;
+  }
+  return '';
+}
+
+// Compara nomes ignorando acentos/caixa/espaços repetidos.
+function normName(s: string | null | undefined): string {
+  return (s ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 // Estrela de 5 pontas (marca Escuna Estrela) em path SVG centrado na origem.
 function starPath(R: number, r: number): string {
   const pts: string[] = [];
@@ -83,7 +131,9 @@ const HAIR = rgb(0.55, 0.55, 0.55);
 type Entry = {
   name: string;
   suffix: string; // (meia) / (grátis)
-  phone: string; // só na 1ª linha da reserva
+  phone: string; // só na 1ª linha da reserva (titular)
+  country: string; // deduzido do DDI do telefone, só na 1ª linha
+  doc: string; // CPF do comprador na 1ª linha; documento do passageiro nas demais
   code: string; // booking_code, só na 1ª linha da reserva
   groupStart: boolean;
   placeholder: boolean;
@@ -118,8 +168,8 @@ export async function GET(
     .select(
       `
       booking_code, passenger_count, checked_in_at,
-      customer:customers ( full_name, phone ),
-      passengers:booking_passengers ( full_name, is_child, is_free, is_placeholder )
+      customer:customers ( full_name, phone, cpf ),
+      passengers:booking_passengers ( full_name, is_child, is_free, is_placeholder, document )
       `
     )
     .eq('tour_schedule_id', scheduleId)
@@ -131,14 +181,15 @@ export async function GET(
     passenger_count: number;
     checked_in_at: string | null;
     customer:
-      | { full_name: string | null; phone: string | null }
-      | { full_name: string | null; phone: string | null }[]
+      | { full_name: string | null; phone: string | null; cpf: string | null }
+      | { full_name: string | null; phone: string | null; cpf: string | null }[]
       | null;
     passengers: Array<{
       full_name: string;
       is_child: boolean;
       is_free: boolean;
       is_placeholder: boolean;
+      document: string | null;
     }> | null;
   };
   const sch = schedule as unknown as {
@@ -152,15 +203,25 @@ export async function GET(
   const totalPax = rows.reduce((sum, b) => sum + b.passenger_count, 0);
 
   // ----- Achata as reservas numa lista corrida de passageiros ------------
+  // 1ª linha de cada reserva = o COMPRADOR (nome principal): se um dos
+  // passageiros tem o nome do titular, ele vai pra frente; a linha ganha
+  // telefone, país (pelo DDI do telefone) e o CPF da compra. Nas demais,
+  // o documento do próprio passageiro quando foi informado.
   const entries: Entry[] = [];
   for (const b of rows) {
     const cust = Array.isArray(b.customer) ? b.customer[0] : b.customer;
-    const pax = b.passengers ?? [];
+    const pax = [...(b.passengers ?? [])];
+    const holderIdx = pax.findIndex(
+      (p) => !p.is_placeholder && normName(p.full_name) === normName(cust?.full_name)
+    );
+    if (holderIdx > 0) pax.unshift(...pax.splice(holderIdx, 1));
     pax.forEach((p, i) => {
       entries.push({
         name: p.is_placeholder ? '(nome a informar)' : p.full_name,
         suffix: p.is_free ? ' (grátis)' : p.is_child ? ' (meia)' : '',
         phone: i === 0 ? (cust?.phone ?? '') : '',
+        country: i === 0 ? countryFromPhone(cust?.phone) : '',
+        doc: i === 0 ? (cust?.cpf ?? '') : (p.document ?? ''),
         code: i === 0 ? b.booking_code : '',
         groupStart: i === 0,
         placeholder: p.is_placeholder,
@@ -308,6 +369,24 @@ export async function GET(
         if (e.phone) {
           page.drawText(safe(e.phone), {
             x: COL_X[2] + 4,
+            y: baseline,
+            size: 7,
+            font,
+            color: INK,
+          });
+        }
+        if (e.country) {
+          page.drawText(safe(e.country), {
+            x: COL_X[3] + 4,
+            y: baseline,
+            size: 7,
+            font,
+            color: INK,
+          });
+        }
+        if (e.doc) {
+          page.drawText(safe(e.doc), {
+            x: COL_X[4] + 4,
             y: baseline,
             size: 7,
             font,
