@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument, PDFFont, PDFPage, StandardFonts, rgb } from 'pdf-lib';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { isAdminUser } from '@/lib/admin';
@@ -9,23 +9,28 @@ import { isAdminUser } from '@/lib/admin';
 // (reclamação do dono, 26/dez) — agora abre uma aba com um PDF de verdade,
 // que o iOS exibe e compartilha/salva nativamente.
 //
-// Formato pedido pelo dono: LISTA PADRÃO, um nome embaixo do outro
-// (numeração corrida), mantendo o agrupamento por reserva (linha de
-// cabeçalho da reserva antes dos nomes dela) — nada "ramificado".
+// Layout (pedido do dono 26/dez, foto do bloco físico): réplica do
+// formulário impresso da Escuna Estrela — marca no topo, barra
+// "Escuna Estrela | Data | Horário" e tabela Nº / Nome / Telefone de
+// Emergência / País / CPF-DNI-PASSAPORT com 65 linhas por página.
+// Nome vem preenchido (agrupamento por reserva marcado com linha grossa
+// + código no canto da célula); telefone entra na 1ª linha da reserva;
+// País e documento ficam em branco pra preencher à mão no embarque.
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-const WHEN = new Intl.DateTimeFormat('pt-BR', {
+const WHEN_DATE = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Sao_Paulo',
-  weekday: 'long',
   day: '2-digit',
   month: '2-digit',
   year: 'numeric',
+});
+const WHEN_TIME = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo',
   hour: '2-digit',
   minute: '2-digit',
 });
-
 const DAY = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Sao_Paulo',
   day: '2-digit',
@@ -38,6 +43,102 @@ function safe(text: string): string {
   // eslint-disable-next-line no-control-regex
   return text.replace(/[^\x00-\xFF\u0152\u0153\u2013\u2014\u2018\u2019\u201C\u201D]/g, '?');
 }
+
+// País deduzido do código do telefone (pedido do dono 26/dez): +55 →
+// Brasil, +54 → Argentina etc. Número local sem DDI conta como Brasil.
+const DDI_COUNTRY: Record<string, string> = {
+  '55': 'Brasil',
+  '54': 'Argentina',
+  '598': 'Uruguai',
+  '595': 'Paraguai',
+  '56': 'Chile',
+  '51': 'Peru',
+  '57': 'Colômbia',
+  '58': 'Venezuela',
+  '591': 'Bolívia',
+  '593': 'Equador',
+  '52': 'México',
+  '1': 'EUA/Canadá',
+  '351': 'Portugal',
+  '34': 'Espanha',
+  '33': 'França',
+  '39': 'Itália',
+  '49': 'Alemanha',
+  '44': 'Reino Unido',
+};
+function countryFromPhone(phone: string | null | undefined): string {
+  if (!phone) return '';
+  const hasPlus = phone.trim().startsWith('+');
+  const digits = phone.replace(/\D/g, '');
+  if (!digits) return '';
+  // Sem DDI explícito: 10-11 dígitos é número BR local (DDD + número).
+  if (!hasPlus && (digits.length === 10 || digits.length === 11)) return 'Brasil';
+  const intl = hasPlus ? digits : digits.length >= 12 ? digits : '';
+  if (!intl) return 'Brasil';
+  for (const len of [3, 2, 1]) {
+    const c = DDI_COUNTRY[intl.slice(0, len)];
+    if (c) return c;
+  }
+  return '';
+}
+
+// Compara nomes ignorando acentos/caixa/espaços repetidos.
+function normName(s: string | null | undefined): string {
+  return (s ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// Estrela de 5 pontas (marca Escuna Estrela) em path SVG centrado na origem.
+function starPath(R: number, r: number): string {
+  const pts: string[] = [];
+  for (let i = 0; i < 10; i++) {
+    const ang = ((-90 + i * 36) * Math.PI) / 180;
+    const rad = i % 2 === 0 ? R : r;
+    pts.push(`${(rad * Math.cos(ang)).toFixed(3)},${(rad * Math.sin(ang)).toFixed(3)}`);
+  }
+  return `M ${pts[0]} L ${pts.slice(1).join(' L ')} Z`;
+}
+
+// ===== Geometria (A4 retrato, réplica do bloco de 65 linhas) =============
+const PAGE_W = 595.28;
+const PAGE_H = 841.89;
+const M = 36;
+const INNER_W = PAGE_W - 2 * M;
+const ROWS_PER_PAGE = 65;
+
+const BRAND_Y = PAGE_H - M - 14; // baseline da linha "ESCUNA"
+const BAR_H = 16;
+const BAR_TOP = BRAND_Y - 16;
+const HEAD_H = 14;
+const HEAD_TOP = BAR_TOP - BAR_H;
+const TABLE_TOP = HEAD_TOP - HEAD_H;
+const ROW_H = (TABLE_TOP - (M + 14)) / ROWS_PER_PAGE;
+const TABLE_BOTTOM = TABLE_TOP - ROWS_PER_PAGE * ROW_H;
+
+// Colunas: Nº | Nome | Telefone de Emergência | País | CPF/DNI/PASSAPORT
+const COL_W = [26, 218, 115, 60, INNER_W - 26 - 218 - 115 - 60];
+const COL_X = COL_W.reduce<number[]>((acc, w, i) => [...acc, (acc[i] ?? M) + w], [M]);
+const BAR_COLS = [M, M + 240, M + 400, M + INNER_W];
+
+const INK = rgb(0.12, 0.12, 0.12);
+const GRAY = rgb(0.45, 0.45, 0.45);
+const HAIR = rgb(0.55, 0.55, 0.55);
+
+type Entry = {
+  name: string;
+  suffix: string; // (meia) / (grátis)
+  phone: string; // só na 1ª linha da reserva (titular)
+  country: string; // deduzido do DDI do telefone, só na 1ª linha
+  doc: string; // CPF do comprador na 1ª linha; documento do passageiro nas demais
+  code: string; // booking_code, só na 1ª linha da reserva
+  groupStart: boolean;
+  placeholder: boolean;
+  boarded: boolean;
+};
 
 export async function GET(
   _req: NextRequest,
@@ -67,9 +168,8 @@ export async function GET(
     .select(
       `
       booking_code, passenger_count, checked_in_at,
-      customer:customers ( full_name, phone ),
-      seller:sellers ( full_name ),
-      passengers:booking_passengers ( full_name, is_child, is_free, is_placeholder )
+      customer:customers ( full_name, phone, cpf ),
+      passengers:booking_passengers ( full_name, is_child, is_free, is_placeholder, document )
       `
     )
     .eq('tour_schedule_id', scheduleId)
@@ -81,15 +181,15 @@ export async function GET(
     passenger_count: number;
     checked_in_at: string | null;
     customer:
-      | { full_name: string | null; phone: string | null }
-      | { full_name: string | null; phone: string | null }[]
+      | { full_name: string | null; phone: string | null; cpf: string | null }
+      | { full_name: string | null; phone: string | null; cpf: string | null }[]
       | null;
-    seller: { full_name: string } | { full_name: string }[] | null;
     passengers: Array<{
       full_name: string;
       is_child: boolean;
       is_free: boolean;
       is_placeholder: boolean;
+      document: string | null;
     }> | null;
   };
   const sch = schedule as unknown as {
@@ -102,73 +202,207 @@ export async function GET(
   const rows = (bookings ?? []) as unknown as Row[];
   const totalPax = rows.reduce((sum, b) => sum + b.passenger_count, 0);
 
-  // ===== Monta o PDF =====
+  // ----- Achata as reservas numa lista corrida de passageiros ------------
+  // 1ª linha de cada reserva = o COMPRADOR (nome principal): se um dos
+  // passageiros tem o nome do titular, ele vai pra frente; a linha ganha
+  // telefone, país (pelo DDI do telefone) e o CPF da compra. Nas demais,
+  // o documento do próprio passageiro quando foi informado.
+  const entries: Entry[] = [];
+  for (const b of rows) {
+    const cust = Array.isArray(b.customer) ? b.customer[0] : b.customer;
+    const pax = [...(b.passengers ?? [])];
+    const holderIdx = pax.findIndex(
+      (p) => !p.is_placeholder && normName(p.full_name) === normName(cust?.full_name)
+    );
+    if (holderIdx > 0) pax.unshift(...pax.splice(holderIdx, 1));
+    pax.forEach((p, i) => {
+      entries.push({
+        name: p.is_placeholder ? '(nome a informar)' : p.full_name,
+        suffix: p.is_free ? ' (grátis)' : p.is_child ? ' (meia)' : '',
+        phone: i === 0 ? (cust?.phone ?? '') : '',
+        country: i === 0 ? countryFromPhone(cust?.phone) : '',
+        doc: i === 0 ? (cust?.cpf ?? '') : (p.document ?? ''),
+        code: i === 0 ? b.booking_code : '',
+        groupStart: i === 0,
+        placeholder: p.is_placeholder,
+        boarded: !!b.checked_in_at,
+      });
+    });
+  }
+
+  // ===== Monta o PDF ======================================================
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
 
-  const PAGE_W = 595.28; // A4
-  const PAGE_H = 841.89;
-  const MARGIN = 48;
-  const LINE = 16;
+  const dateLabel = WHEN_DATE.format(new Date(sch.departure_at));
+  const timeLabel = WHEN_TIME.format(new Date(sch.departure_at));
 
-  let page = doc.addPage([PAGE_W, PAGE_H]);
-  let y = PAGE_H - MARGIN;
+  const hline = (page: PDFPage, y: number, thickness = 0.5, color = HAIR) =>
+    page.drawLine({ start: { x: M, y }, end: { x: M + INNER_W, y }, thickness, color });
 
-  const ensureSpace = (needed: number) => {
-    if (y - needed < MARGIN) {
-      page = doc.addPage([PAGE_W, PAGE_H]);
-      y = PAGE_H - MARGIN;
-    }
-  };
-
-  const draw = (
-    text: string,
-    opts: { bold?: boolean; size?: number; indent?: number; gray?: boolean } = {}
-  ) => {
-    const size = opts.size ?? 10;
-    ensureSpace(size + 6);
+  const centered = (page: PDFPage, text: string, y: number, f: PDFFont, size: number) =>
     page.drawText(safe(text), {
-      x: MARGIN + (opts.indent ?? 0),
+      x: (PAGE_W - f.widthOfTextAtSize(safe(text), size)) / 2,
       y,
       size,
-      font: opts.bold ? bold : font,
-      color: opts.gray ? rgb(0.45, 0.45, 0.45) : rgb(0.15, 0.15, 0.15),
+      font: f,
+      color: INK,
     });
-    y -= size <= 10 ? LINE : size + 8;
+
+  // Esqueleto da página: marca, barra Data/Horário, cabeçalho e grades.
+  const drawFrame = (page: PDFPage) => {
+    // Marca no topo, centrada: ★ + ESCUNA / ESTRELA (como no bloco físico)
+    centered(page, 'ESCUNA', BRAND_Y, bold, 9);
+    centered(page, 'ESTRELA', BRAND_Y - 10, bold, 9);
+    const brandW = bold.widthOfTextAtSize('ESCUNA', 9);
+    page.drawSvgPath(starPath(7, 2.8), {
+      x: (PAGE_W - brandW) / 2 - 14,
+      y: BRAND_Y - 2,
+      color: INK,
+    });
+
+    // Barra: Escuna Estrela | Data: | Horário:
+    hline(page, BAR_TOP, 0.8, INK);
+    hline(page, BAR_TOP - BAR_H, 0.8, INK);
+    for (const x of BAR_COLS) {
+      page.drawLine({
+        start: { x, y: BAR_TOP },
+        end: { x, y: BAR_TOP - BAR_H },
+        thickness: 0.8,
+        color: INK,
+      });
+    }
+    const barBase = BAR_TOP - BAR_H + 5;
+    page.drawText('Escuna Estrela', { x: M + 5, y: barBase, size: 8, font: bold, color: INK });
+    page.drawText(safe(`Data: ${dateLabel}`), {
+      x: BAR_COLS[1] + 5,
+      y: barBase,
+      size: 8,
+      font,
+      color: INK,
+    });
+    page.drawText(safe(`Horário: ${timeLabel}`), {
+      x: BAR_COLS[2] + 5,
+      y: barBase,
+      size: 8,
+      font,
+      color: INK,
+    });
+
+    // Cabeçalho das colunas
+    hline(page, TABLE_TOP, 0.8, INK);
+    const heads = ['Nº', 'Nome', 'Telefone de Emergência', 'País', 'CPF / DNI / PASSAPORT'];
+    heads.forEach((h, i) => {
+      const w = bold.widthOfTextAtSize(safe(h), 7);
+      page.drawText(safe(h), {
+        x: COL_X[i] + (COL_W[i] - w) / 2,
+        y: TABLE_TOP + 4.5,
+        size: 7,
+        font: bold,
+        color: INK,
+      });
+    });
+
+    // Grades verticais: bordas externas desde a barra; internas desde o
+    // cabeçalho das colunas (pra não cortar as células da barra).
+    COL_X.forEach((x, i) => {
+      const edge = i === 0 || i === COL_X.length - 1;
+      page.drawLine({
+        start: { x, y: edge ? BAR_TOP : HEAD_TOP },
+        end: { x, y: TABLE_BOTTOM },
+        thickness: edge ? 0.8 : 0.5,
+        color: edge ? INK : HAIR,
+      });
+    });
   };
 
-  draw('Lista de Passageiros', { bold: true, size: 18 });
-  draw(tour?.name ?? 'Passeio', { bold: true, size: 12 });
-  draw(
-    `${WHEN.format(new Date(sch.departure_at))}${pier?.name ? ` · ${pier.name}` : ''}`,
-    { gray: true }
-  );
-  draw(`${rows.length} reservas · ${totalPax} passageiros`, { gray: true });
-  y -= 8;
+  const pageCount = Math.max(1, Math.ceil(entries.length / ROWS_PER_PAGE));
+  for (let pi = 0; pi < pageCount; pi++) {
+    const page = doc.addPage([PAGE_W, PAGE_H]);
+    drawFrame(page);
 
-  let n = 0;
-  for (const b of rows) {
-    const cust = Array.isArray(b.customer) ? b.customer[0] : b.customer;
-    const seller = Array.isArray(b.seller) ? b.seller[0] : b.seller;
-    ensureSpace(LINE * 2 + 8);
-    y -= 6;
-    draw(
-      `Reserva ${b.booking_code} — ${cust?.full_name ?? '—'}` +
-        `${cust?.phone ? ` · ${cust.phone}` : ''}` +
-        `${seller ? ` · vend.: ${seller.full_name}` : ''}` +
-        `${b.checked_in_at ? ' · EMBARCADO' : ''}`,
-      { bold: true, size: 10 }
-    );
-    for (const p of b.passengers ?? []) {
-      n += 1;
-      const tipo = p.is_free ? ' — grátis (até 5)' : p.is_child ? ' — meia (6-10)' : '';
-      const nome = p.is_placeholder ? '(nome a informar)' : p.full_name;
-      draw(`${n}. ${nome}${tipo}`, { indent: 14 });
+    for (let r = 0; r < ROWS_PER_PAGE; r++) {
+      const idx = pi * ROWS_PER_PAGE + r;
+      const bottom = TABLE_TOP - (r + 1) * ROW_H;
+      const e = entries[idx] as Entry | undefined;
+
+      // Linha de baixo da row; grossa quando a PRÓXIMA começa reserva nova
+      // (ou quando esta é a última preenchida) — marca o agrupamento.
+      const next = entries[idx + 1] as Entry | undefined;
+      const groupEdge = e && (!next || next.groupStart);
+      hline(page, bottom, groupEdge ? 1.1 : 0.4, groupEdge ? INK : HAIR);
+
+      const baseline = bottom + (ROW_H - 7) / 2 + 1;
+
+      // Nº (sempre, até nas linhas vazias — igual ao bloco)
+      const num = String(idx + 1);
+      page.drawText(num, {
+        x: COL_X[0] + (COL_W[0] - font.widthOfTextAtSize(num, 6.5)) / 2,
+        y: baseline,
+        size: 6.5,
+        font,
+        color: e ? INK : GRAY,
+      });
+
+      if (e) {
+        // Nome (+ tipo); na 1ª linha da reserva, código (e EMBARCADO) à
+        // direita da célula de nome, e telefone do titular na coluna dele.
+        page.drawText(safe(`${e.name}${e.suffix}`), {
+          x: COL_X[1] + 4,
+          y: baseline,
+          size: 7.5,
+          font: e.groupStart ? bold : font,
+          color: e.placeholder ? GRAY : INK,
+        });
+        if (e.code) {
+          const tag = `${e.code}${e.boarded ? ' · EMBARCADO' : ''}`;
+          const tagW = font.widthOfTextAtSize(safe(tag), 6);
+          page.drawText(safe(tag), {
+            x: COL_X[2] - 4 - tagW,
+            y: baseline,
+            size: 6,
+            font,
+            color: GRAY,
+          });
+        }
+        if (e.phone) {
+          page.drawText(safe(e.phone), {
+            x: COL_X[2] + 4,
+            y: baseline,
+            size: 7,
+            font,
+            color: INK,
+          });
+        }
+        if (e.country) {
+          page.drawText(safe(e.country), {
+            x: COL_X[3] + 4,
+            y: baseline,
+            size: 7,
+            font,
+            color: INK,
+          });
+        }
+        if (e.doc) {
+          page.drawText(safe(e.doc), {
+            x: COL_X[4] + 4,
+            y: baseline,
+            size: 7,
+            font,
+            color: INK,
+          });
+        }
+      }
     }
-  }
-  if (rows.length === 0) {
-    draw('Nenhuma reserva ativa nessa saída.', { gray: true });
+
+    // Rodapé discreto
+    const foot = safe(
+      `${tour?.name ?? 'Passeio'} · ${dateLabel} ${timeLabel}` +
+        `${pier?.name ? ` · ${pier.name}` : ''} · ${rows.length} reservas · ${totalPax} passageiros` +
+        (pageCount > 1 ? ` · pág. ${pi + 1}/${pageCount}` : '')
+    );
+    page.drawText(foot, { x: M, y: M - 16, size: 6.5, font, color: GRAY });
   }
 
   const bytes = await doc.save();
