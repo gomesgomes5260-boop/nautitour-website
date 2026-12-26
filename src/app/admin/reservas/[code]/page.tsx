@@ -23,8 +23,8 @@ const STATUS_LABEL: Record<BookingStatus, { label: string; cls: string; dot: str
   },
   confirmed: {
     label: 'Confirmada',
-    cls: 'bg-emerald-50 text-emerald-700',
-    dot: 'bg-emerald-500',
+    cls: 'bg-blue-50 text-blue-700',
+    dot: 'bg-blue-500',
   },
   completed: {
     label: 'Concluída',
@@ -38,8 +38,8 @@ const STATUS_LABEL: Record<BookingStatus, { label: string; cls: string; dot: str
   },
   refunded: {
     label: 'Reembolsada',
-    cls: 'bg-sky-50 text-sky-700',
-    dot: 'bg-sky-500',
+    cls: 'bg-orange-50 text-orange-700',
+    dot: 'bg-orange-500',
   },
 };
 

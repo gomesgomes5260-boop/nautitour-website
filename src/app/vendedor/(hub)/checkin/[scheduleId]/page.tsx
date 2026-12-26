@@ -126,7 +126,14 @@ export default async function CheckinSchedulePage({
               className="bg-white rounded-xl border border-black/5 px-4 py-3 print:break-inside-avoid"
             >
               <div className="flex items-center justify-between gap-2">
-                <p className="font-mono text-sm font-bold">{b.booking_code}</p>
+                {/* Abre o detalhe da reserva no hub — lá o staff registra o
+                    pagamento do restante e marca o embarque concluído. */}
+                <Link
+                  href={`/vendedor/reservas/${b.booking_code}`}
+                  className="font-mono text-sm font-bold text-[#075A5E] underline-offset-2 hover:underline"
+                >
+                  {b.booking_code}
+                </Link>
                 {b.checked_in_at ? (
                   <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
                     <CheckCircle2 size={14} aria-hidden /> Embarcado
