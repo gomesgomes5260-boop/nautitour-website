@@ -240,6 +240,7 @@ export type Database = {
           total_cents: number
           tour_id: string
           tour_schedule_id: string | null
+          traffic_source: string | null
           updated_at: string
         }
         ComputedFields: never
@@ -271,6 +272,7 @@ export type Database = {
           total_cents: number
           tour_id: string
           tour_schedule_id?: string | null
+          traffic_source?: string | null
           updated_at?: string
         }
         Update: {
@@ -301,6 +303,7 @@ export type Database = {
           total_cents?: number
           tour_id?: string
           tour_schedule_id?: string | null
+          traffic_source?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -1613,6 +1616,7 @@ export type Database = {
           p_phone: string
           p_schedule_id: string
           p_seller_code?: string
+          p_traffic_source?: string
         }
         Returns: {
           booking_code: string

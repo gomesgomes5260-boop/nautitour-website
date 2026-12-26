@@ -110,6 +110,12 @@ export async function createBookingAction(
     p_coupon_code: input.couponCode?.trim()
       ? input.couponCode.trim().toUpperCase()
       : undefined,
+    // Origem de tráfego (cookie gravado pelo middleware quando o visitante
+    // chegou com gclid/fbclid/utm) — vira bookings.traffic_source.
+    p_traffic_source: await (async () => {
+      const { cookies } = await import('next/headers');
+      return (await cookies()).get('nt_src')?.value || undefined;
+    })(),
   });
 
   if (error) {

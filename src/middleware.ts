@@ -56,6 +56,31 @@ export async function middleware(request: NextRequest) {
     }
   }
 
+  // Atribuição de anúncio/campanha (pedido do dono 26/dez): visitante que
+  // chega com gclid (Google Ads), fbclid (Meta) ou utm_* ganha o cookie
+  // nt_src por 30 dias (último clique vence); o checkout grava o valor na
+  // reserva (bookings.traffic_source) pra origem aparecer no painel/hub.
+  {
+    const sp = request.nextUrl.searchParams;
+    const clean = (v: string) => v.replace(/[^\w\-./:]/g, '').slice(0, 60);
+    const campaign = sp.get('utm_campaign');
+    let src: string | null = null;
+    if (sp.get('gclid')) {
+      src = `google-ads${campaign ? `:${clean(campaign)}` : ''}`;
+    } else if (sp.get('fbclid')) {
+      src = 'meta-ads';
+    } else if (sp.get('utm_source')) {
+      src = `utm:${clean(sp.get('utm_source')!)}${campaign ? `/${clean(campaign)}` : ''}`;
+    }
+    if (src) {
+      supabaseResponse.cookies.set('nt_src', src.slice(0, 120), {
+        maxAge: 60 * 60 * 24 * 30,
+        path: '/',
+        sameSite: 'lax',
+      });
+    }
+  }
+
   return supabaseResponse;
 }
 
