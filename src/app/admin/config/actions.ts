@@ -91,6 +91,7 @@ type AffectedBooking = {
   booking_code: string;
   customerEmail: string | null;
   customerName: string | null;
+  customerPhone: string | null;
   tourName: string;
   departureAt: string | null;
   sellerName: string | null;
@@ -106,7 +107,7 @@ async function loadActiveBookingsForSchedule(
     .select(
       `
       booking_code,
-      customer:customers ( email, full_name ),
+      customer:customers ( email, full_name, phone ),
       seller:sellers ( full_name, phone ),
       tour:tours ( name ),
       schedule:tour_schedules ( departure_at )
@@ -117,7 +118,10 @@ async function loadActiveBookingsForSchedule(
 
   type Row = {
     booking_code: string;
-    customer: { email: string; full_name: string | null } | { email: string; full_name: string | null }[] | null;
+    customer:
+      | { email: string; full_name: string | null; phone: string | null }
+      | { email: string; full_name: string | null; phone: string | null }[]
+      | null;
     seller: { full_name: string; phone: string | null } | { full_name: string; phone: string | null }[] | null;
     tour: { name: string } | { name: string }[] | null;
     schedule: { departure_at: string } | { departure_at: string }[] | null;
@@ -131,6 +135,7 @@ async function loadActiveBookingsForSchedule(
       booking_code: r.booking_code,
       customerEmail: customer?.email ?? null,
       customerName: customer?.full_name ?? null,
+      customerPhone: customer?.phone ?? null,
       tourName: tour?.name ?? 'Passeio Nautitour',
       departureAt: schedule?.departure_at ?? null,
       sellerName: seller?.full_name ?? null,
@@ -153,11 +158,12 @@ async function sendScheduleCancelledEmails(
   const siteUrl =
     process.env.NEXT_PUBLIC_SITE_URL || 'https://nautitour-website.vercel.app';
 
+  const { sendWhatsAppText, hasRecentWaConversation } = await import('@/lib/openwa');
+  const { waScheduleCancelled } = await import('@/lib/wa-messages');
+  const { formatBrtDateTime } = await import('@/lib/team-notify');
+
   let sent = 0;
   for (const b of affected) {
-    // Placeholder .invalid = venda de vendedor sem e-mail — inentregável.
-    if (!b.customerEmail || b.customerEmail.endsWith('.invalid')) continue;
-
     // Reserva de vendedor com telefone → contato direto com o vendedor;
     // senão, WhatsApp canônico da empresa.
     const sellerDigits = (b.sellerPhone ?? '').replace(/\D/g, '');
@@ -166,6 +172,26 @@ async function sendScheduleCancelledEmails(
     const waUrl = hasSellerWa
       ? `https://wa.me/${sellerDigits.length <= 11 ? `55${sellerDigits}` : sellerDigits}?text=${encodeURIComponent(waMsg)}`
       : buildWaUrl(waMsg);
+
+    // WhatsApp direto pro cliente (best-effort, no-op sem OPENWA_*) —
+    // alcança também quem não tem e-mail real.
+    await sendWhatsAppText(
+      b.customerPhone,
+      waScheduleCancelled({
+        code: b.booking_code,
+        tourName: b.tourName,
+        whenSuffix: b.departureAt ? ` de ${formatBrtDateTime(b.departureAt)}` : '',
+        reason,
+        contactLabel: hasSellerWa ? `${b.sellerName} (seu vendedor)` : 'nossa equipe',
+        waUrl,
+        firstName: b.customerName,
+        // Conversa recente (24h)? Vai direto ao assunto, sem saudação.
+        greet: !(await hasRecentWaConversation(b.customerPhone)),
+      })
+    );
+
+    // Placeholder .invalid = venda de vendedor sem e-mail — inentregável.
+    if (!b.customerEmail || b.customerEmail.endsWith('.invalid')) continue;
 
     const { subject, html, text } = renderScheduleCancelled({
       bookingCode: b.booking_code,
@@ -417,4 +443,42 @@ export async function updateTourPricingAction(input: {
   revalidatePath('/admin/config');
   revalidatePath('/admin/manifesto');
   return { ok: true, schedulesUpdated: data ?? 0 };
+}
+
+// ============================================================
+// Neto padrão dos vendedores
+// ============================================================
+
+export async function updateDefaultNetoAction(input: {
+  netoCents: number;
+  mode: 'nenhum' | 'tabelados' | 'todos';
+}): Promise<
+  { ok: true; sellersUpdated: number } | { ok: false; error: string }
+> {
+  if (!Number.isInteger(input.netoCents) || input.netoCents < 0) {
+    return { ok: false, error: 'Valor neto inválido' };
+  }
+  if (!['nenhum', 'tabelados', 'todos'].includes(input.mode)) {
+    return { ok: false, error: 'Modo de propagação inválido' };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect('/login?redirect=/admin/config');
+  if (!(await isAdminUser(user.id))) return { ok: false, error: 'Sem permissão' };
+
+  // RPC com gate is_admin(auth.uid()) — precisa do client USER-SCOPED.
+  const { data, error } = await supabase.rpc('update_default_neto', {
+    p_neto_cents: input.netoCents,
+    p_mode: input.mode,
+  });
+  if (error) {
+    console.error('[updateDefaultNetoAction]', error);
+    return { ok: false, error: error.message };
+  }
+  revalidatePath('/admin/config');
+  revalidatePath('/admin/vendedores');
+  return { ok: true, sellersUpdated: data ?? 0 };
 }

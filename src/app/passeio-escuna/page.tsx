@@ -20,19 +20,26 @@ import { formatDuration } from '@/lib/format-duration';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Passeio de Escuna em Búzios — Sáb/Dom 09:30 e 12:00',
-  description:
-    'Passeio de escuna em Armação dos Búzios. Saídas diárias com duração de 2h30, capacidade 120 pessoas. Reserve online com Pix ou cartão a partir de R$ 60/pessoa.',
-  alternates: { canonical: '/passeio-escuna' },
-  openGraph: {
-    title: 'Passeio de Escuna em Búzios | Nautitour',
-    description:
-      'Saídas diárias em Armação dos Búzios. 2h30 de passeio, parada para banho nas ilhas. A partir de R$ 60/pessoa.',
-    url: '/passeio-escuna',
-    images: ['/images/photos/escuna/escuna-pier-01.jpg'],
-  },
-};
+// Metadata dinâmica: o "a partir de" vem do banco (menor preço das saídas
+// abertas), nunca mais fixo no código — o preview de compartilhamento do
+// WhatsApp mostrava "R$ 60" com o passeio a R$ 70 (reclamação do dono,
+// 25/dez). Sem preço disponível, a descrição simplesmente omite o valor.
+export async function generateMetadata(): Promise<Metadata> {
+  const { getEscunaMinPriceCents, formatPriceFrom } = await import('@/lib/escuna-price');
+  const minCents = await getEscunaMinPriceCents();
+  const priceTxt = minCents != null ? ` A partir de ${formatPriceFrom(minCents)}/pessoa.` : '';
+  return {
+    title: 'Passeio de Escuna em Búzios — Sáb/Dom 09:30 e 12:00',
+    description: `Passeio de escuna em Armação dos Búzios. Saídas diárias com duração de 2h30, capacidade 120 pessoas. Reserve online com Pix ou cartão.${priceTxt}`,
+    alternates: { canonical: '/passeio-escuna' },
+    openGraph: {
+      title: 'Passeio de Escuna em Búzios | Nautitour',
+      description: `Saídas diárias em Armação dos Búzios. 2h30 de passeio, parada para banho nas ilhas.${priceTxt}`,
+      url: '/passeio-escuna',
+      images: ['/images/photos/escuna/escuna-pier-01.jpg'],
+    },
+  };
+}
 
 const PRICE_FORMATTER = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
@@ -142,6 +149,14 @@ export default async function PasseioEscunaPage() {
             }}
           />
           <Container className="relative py-16 sm:py-20 md:py-24">
+            <Image
+              src="/brand/escuna-estrela/logo-horizontal-branco.svg"
+              alt="Escuna Estrela"
+              width={160}
+              height={69}
+              className="h-14 sm:h-16 w-auto mb-5 drop-shadow"
+              priority
+            />
             <span className="inline-block text-[10px] sm:text-xs font-bold tracking-[0.2em] uppercase text-[var(--color-red-300)] mb-4">
               Passeio em grupo · Búzios
             </span>

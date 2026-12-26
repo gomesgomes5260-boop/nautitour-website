@@ -75,11 +75,32 @@ const nextConfig: NextConfig = {
       bodySizeLimit: '25mb',
     },
   },
+  async rewrites() {
+    return {
+      beforeFiles: [
+        // Subdomínio do painel do vendedor: vendedor.nautitour.com.br abre
+        // direto o /vendedor. Só a raiz — reescrever /:path* criaria loop
+        // e quebraria rotas compartilhadas (/login, /vendedor/cadastro etc).
+        {
+          source: '/',
+          destination: '/vendedor',
+          has: [{ type: 'host', value: 'vendedor.nautitour.com.br' }],
+        },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   async headers() {
     return [
       {
         source: '/:path*',
         headers: securityHeaders,
+      },
+      {
+        // Criativos de redes sociais/anúncios: URL pública (o Adspirer e o Meta buscam daqui) mas fora dos buscadores.
+        source: '/criativos/:path*',
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
       },
     ];
   },

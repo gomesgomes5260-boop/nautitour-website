@@ -6,7 +6,10 @@ import type { Database } from '@/lib/supabase/database.types';
 import CancelButton from './CancelButton';
 import RefundButton from './RefundButton';
 import ResendEmailButton from './ResendEmailButton';
+import RegisterStorePaymentButton from './RegisterStorePaymentButton';
+import MarkBoardedButton from './MarkBoardedButton';
 import { getAdminLabels } from '@/lib/admin-directory';
+import { paymentSummary, paymentSummaryApplies } from '@/lib/payment-summary';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,6 +55,7 @@ const EVENT_LABEL: Record<string, string> = {
   checked_in: 'Check-in realizado (embarque)',
   pier_changed: 'Píer de embarque alterado',
   schedule_changed: 'Horário da saída alterado',
+  manual_payment_recorded: 'Pagamento recebido na loja',
 };
 
 const DATETIME = new Intl.DateTimeFormat('pt-BR', {
@@ -86,6 +90,8 @@ export default async function AdminBookingDetailPage({
       passenger_count,
       total_cents,
       currency,
+      coupon_code,
+      discount_cents,
       created_at,
       expires_at,
       confirmation_email_sent_at,
@@ -101,7 +107,7 @@ export default async function AdminBookingDetailPage({
       tour:tours ( name, slug ),
       schedule:tour_schedules ( id, departure_at, capacity, status ),
       customer:customers ( full_name, email, phone, cpf ),
-      passengers:booking_passengers ( full_name, document, birth_date, is_child ),
+      passengers:booking_passengers ( full_name, document, birth_date, is_child, is_free ),
       payments:payments ( id, payment_method, amount_cents, status, paid_at, pagarme_charge_id, created_at )
       `
     )
@@ -117,6 +123,8 @@ export default async function AdminBookingDetailPage({
     passenger_count: number;
     total_cents: number;
     currency: string;
+    coupon_code: string | null;
+    discount_cents: number;
     created_at: string;
     expires_at: string | null;
     confirmation_email_sent_at: string | null;
@@ -146,6 +154,7 @@ export default async function AdminBookingDetailPage({
       document: string | null;
       birth_date: string | null;
       is_child: boolean;
+      is_free: boolean;
     }>;
     payments: Array<{
       id: string;
@@ -178,8 +187,17 @@ export default async function AdminBookingDetailPage({
   ]);
 
   const hasPaidPayment = b.payments.some((p) => p.status === 'paid');
+  // Visão consolidada: sinal na mão (vendedor) + cobranças pagas no Pagar.me.
+  const pay = paymentSummary({
+    totalCents: b.total_cents,
+    amountPaidCents: b.amount_paid_cents,
+    payments: b.payments,
+  });
+  const showPay = paymentSummaryApplies(b.status) && pay.state !== 'none';
+  // Estorno via Pagar.me só vale pra cobrança de gateway (com charge id) —
+  // pagamento registrado na mão/loja não é estornável por aqui.
   const lastPaidPayment = [...b.payments]
-    .filter((p) => p.status === 'paid')
+    .filter((p) => p.status === 'paid' && p.pagarme_charge_id)
     .sort((a, c) => {
       const ka = a.paid_at ?? a.created_at;
       const kc = c.paid_at ?? c.created_at;
@@ -187,7 +205,12 @@ export default async function AdminBookingDetailPage({
     })[0];
   const totalPaidCents = lastPaidPayment?.amount_cents ?? 0;
   const isCancellable = !['cancelled', 'refunded', 'completed'].includes(b.status);
-  const canRefund = hasPaidPayment && b.status !== 'refunded';
+  const canRefund = !!lastPaidPayment && b.status !== 'refunded';
+  const canRegisterPayment =
+    pay.dueCents > 0 && ['confirmed', 'completed'].includes(b.status);
+  // Embarque manual direto do detalhe (QR não escaneado): só reserva
+  // confirmada e ainda sem check-in — mesma action do scanner/manifesto.
+  const canMarkBoarded = b.status === 'confirmed' && !b.checked_in_at;
   const canResendEmail = b.status === 'confirmed';
 
   return (
@@ -218,8 +241,35 @@ export default async function AdminBookingDetailPage({
               >
                 {b.booking_code}
               </h2>
-              <span className="font-sans font-bold text-2xl text-[var(--color-red-600)]">
-                {PRICE.format(b.total_cents / 100)}
+              <span className="text-right">
+                <span className="font-sans font-bold text-2xl text-[var(--color-red-600)]">
+                  {PRICE.format(b.total_cents / 100)}
+                </span>
+                {b.discount_cents > 0 && (
+                  <span className="block text-xs font-semibold text-emerald-700">
+                    cupom {b.coupon_code ?? '—'} · − {PRICE.format(b.discount_cents / 100)}
+                  </span>
+                )}
+                {showPay && pay.state === 'partial' && (
+                  <>
+                    <span className="block text-xs font-semibold text-emerald-700">
+                      ✓ pago {PRICE.format(pay.paidCents / 100)}
+                      {b.amount_paid_cents > 0 && b.manual_payment_method
+                        ? ` (na mão via ${b.manual_payment_method})`
+                        : b.amount_paid_cents > 0
+                          ? ' (na mão)'
+                          : ''}
+                    </span>
+                    <span className="inline-block text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5 mt-1">
+                      faltam pagar {PRICE.format(pay.dueCents / 100)}
+                    </span>
+                  </>
+                )}
+                {showPay && pay.state === 'full' && (
+                  <span className="block text-xs font-semibold text-emerald-700">
+                    ✓ pago integralmente
+                  </span>
+                )}
               </span>
             </div>
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-5 text-sm">
@@ -342,7 +392,11 @@ export default async function AdminBookingDetailPage({
                       {p.document ?? '—'}
                     </td>
                     <td className="py-2 pr-4 text-[var(--color-charcoal-700)]">
-                      {p.is_child ? 'Criança' : 'Adulto'}
+                      {p.is_free
+                        ? 'Grátis (até 5)'
+                        : p.is_child
+                          ? 'Meia (6–10)'
+                          : 'Inteira'}
                     </td>
                   </tr>
                 ))}
@@ -379,7 +433,12 @@ export default async function AdminBookingDetailPage({
                         {DATETIME.format(new Date(p.paid_at ?? p.created_at))}
                       </td>
                       <td className="py-2 pr-4 capitalize text-[var(--color-charcoal-900)]">
-                        {p.payment_method}
+                        {p.payment_method === 'cash' ? 'dinheiro' : p.payment_method}
+                        {!p.pagarme_charge_id && (
+                          <span className="ml-1 text-xs normal-case text-[var(--color-charcoal-500)]">
+                            (na loja)
+                          </span>
+                        )}
                       </td>
                       <td className="py-2 pr-4 font-mono text-[var(--color-charcoal-900)]">
                         {PRICE.format(p.amount_cents / 100)}
@@ -404,6 +463,13 @@ export default async function AdminBookingDetailPage({
               Ações
             </h2>
             <div className="space-y-3">
+              {canRegisterPayment && (
+                <RegisterStorePaymentButton
+                  bookingCode={b.booking_code}
+                  dueCents={pay.dueCents}
+                />
+              )}
+              {canMarkBoarded && <MarkBoardedButton bookingCode={b.booking_code} />}
               {canResendEmail && <ResendEmailButton bookingCode={b.booking_code} />}
               {isCancellable && (
                 <CancelButton bookingCode={b.booking_code} isPaid={hasPaidPayment} />
@@ -414,7 +480,7 @@ export default async function AdminBookingDetailPage({
                   totalPaidCents={totalPaidCents}
                 />
               )}
-              {!isCancellable && !canRefund && !canResendEmail && (
+              {!isCancellable && !canRefund && !canResendEmail && !canRegisterPayment && !canMarkBoarded && (
                 <p className="text-sm text-[var(--color-charcoal-500)]">
                   Nenhuma ação disponível neste estado.
                 </p>

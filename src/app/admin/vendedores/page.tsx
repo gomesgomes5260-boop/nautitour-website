@@ -1,7 +1,11 @@
 import Link from 'next/link';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { createClient } from '@/lib/supabase/server';
+import { isOwnerUser } from '@/lib/admin';
+import { getOrRenewInvite, inviteUrlFor } from '@/lib/seller-invites';
 import Pagination from '@/components/Pagination';
 import NewSellerForm from './NewSellerForm';
+import SellerInviteCard from './SellerInviteCard';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,6 +14,12 @@ const PAGE_SIZE = 25;
 const PRICE = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
   currency: 'BRL',
+});
+
+const INVITE_DATE = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo',
+  day: '2-digit',
+  month: '2-digit',
 });
 
 function maskPix(key: string | null): string {
@@ -29,7 +39,7 @@ export default async function AdminVendedoresPage({
   const admin = createAdminClient();
   const { data: sellers, count } = await admin
     .from('sellers')
-    .select('id, role, agency_id, full_name, phone, neto_value_cents, pix_key, active, created_at', {
+    .select('id, user_id, role, agency_id, full_name, phone, neto_value_cents, pix_key, ref_code, active, created_at', {
       count: 'exact',
     })
     .order('created_at', { ascending: false })
@@ -48,6 +58,35 @@ export default async function AdminVendedoresPage({
     .order('full_name');
   const agencyName = new Map((agencies ?? []).map((a) => [a.id, a.full_name]));
 
+  // Operadores (tabela admins) ainda sem cadastro de vendedor — candidatos
+  // ao "vendedor da equipe" — e set de admins pra badge "Equipe" na lista.
+  const [{ data: adminRows }, { data: allSellerUsers }] = await Promise.all([
+    admin.from('admins_with_email').select('user_id, email'),
+    admin.from('sellers').select('user_id'),
+  ]);
+  const sellerUserIds = new Set((allSellerUsers ?? []).map((s) => s.user_id));
+  const adminUserIds = new Set(
+    (adminRows ?? []).map((a) => a.user_id).filter((id): id is string => !!id)
+  );
+  const operators = (adminRows ?? [])
+    .filter(
+      (a): a is { user_id: string; email: string } =>
+        !!a.user_id && !!a.email && !sellerUserIds.has(a.user_id)
+    )
+    .map((a) => ({ userId: a.user_id, email: a.email }));
+
+  // Owner cria com neto custom; operador cria no padrão (regra 21/dez).
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const isOwner = user ? await isOwnerUser(user.id) : false;
+
+  // Link de cadastro (multiuso) — renova automaticamente se expirou/revogado.
+  const invite = await getOrRenewInvite(null);
+  const inviteUrl = inviteUrlFor(invite.token);
+  const inviteValidUntil = INVITE_DATE.format(new Date(invite.expires_at));
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -60,7 +99,13 @@ export default async function AdminVendedoresPage({
         </div>
       </div>
 
-      <NewSellerForm agencies={agencies ?? []} />
+      <SellerInviteCard
+        url={inviteUrl}
+        validUntilLabel={inviteValidUntil}
+        uses={invite.uses}
+      />
+
+      <NewSellerForm agencies={agencies ?? []} operators={operators} isOwner={isOwner} />
 
       <div className="rounded-2xl border border-[var(--color-charcoal-100)] bg-white overflow-hidden">
         <div className="overflow-x-auto">
@@ -91,6 +136,11 @@ export default async function AdminVendedoresPage({
                     {s.phone && (
                       <span className="block text-xs text-[var(--color-charcoal-500)]">{s.phone}</span>
                     )}
+                    {s.ref_code && (
+                      <span className="block font-mono text-[11px] text-[var(--color-charcoal-500)]">
+                        Código: {s.ref_code}
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <span
@@ -102,6 +152,11 @@ export default async function AdminVendedoresPage({
                     >
                       {s.role === 'agency' ? 'Agência' : 'Vendedor'}
                     </span>
+                    {adminUserIds.has(s.user_id) && (
+                      <span className="ml-1.5 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                        Equipe
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-[var(--color-charcoal-700)]">
                     {s.agency_id ? (agencyName.get(s.agency_id) ?? '—') : '—'}

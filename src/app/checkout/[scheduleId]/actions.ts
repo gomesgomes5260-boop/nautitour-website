@@ -8,6 +8,7 @@ import { verifyTurnstile } from '@/lib/turnstile';
 import { bookingLimiter, getClientIp } from '@/lib/rate-limit';
 import { isValidCpf, normalizeCpf } from '@/lib/cpf';
 import { recordMarketingConsent } from '@/lib/marketing-consent';
+import { REF_CODE_RE, normalizeRefCode } from '@/lib/seller-ref';
 
 export type CreateBookingInput = {
   scheduleId: string;
@@ -19,11 +20,26 @@ export type CreateBookingInput = {
   passengers: Array<{
     full_name: string;
     document?: string;
+    /** Meia: criança de 6 a 10 anos (paga metade). */
     is_child?: boolean;
+    /** Free: criança até 5 anos — não paga, ocupa vaga, exige uma inteira. */
+    is_free?: boolean;
   }>;
   turnstileToken: string | null;
   /** Checkbox "quero receber ofertas por e-mail" (LGPD opt-in). */
   marketingOptIn?: boolean;
+  /**
+   * Código de indicação do vendedor (campo do checkout, pré-preenchido pelo
+   * cookie do link /v/<code>). Código inválido é ignorado pelo RPC — a
+   * atribuição nunca bloqueia a venda.
+   */
+  sellerCode?: string;
+  /**
+   * Cupom de desconto. Diferente do código do vendedor, cupom inválido dá
+   * ERRO na criação (o cliente digitou esperando desconto). O desconto é
+   * recalculado server-side no RPC — o valor do front é só preview.
+   */
+  couponCode?: string;
 };
 
 export type CreateBookingResult =
@@ -88,7 +104,12 @@ export async function createBookingAction(
       full_name: p.full_name.trim(),
       document: p.document?.trim() || null,
       is_child: !!p.is_child,
+      is_free: !!p.is_free,
     })),
+    p_seller_code: input.sellerCode?.trim() ? normalizeRefCode(input.sellerCode) : undefined,
+    p_coupon_code: input.couponCode?.trim()
+      ? input.couponCode.trim().toUpperCase()
+      : undefined,
   });
 
   if (error) {
@@ -118,4 +139,66 @@ export async function createBookingAction(
   });
 
   redirect(`/reserva/${row.booking_code}`);
+}
+
+export type CouponPreview = {
+  valido: boolean;
+  motivo: string | null;
+  desconto_cents: number;
+  total_bruto_cents: number;
+  total_liquido_cents: number;
+  descricao: string | null;
+};
+
+/**
+ * Preview do cupom de desconto no checkout. Matemática 100% no banco
+ * (preview_coupon_discount usa a MESMA função da criação da reserva) e não
+ * consome uso do cupom.
+ */
+export async function previewCouponAction(input: {
+  scheduleId: string;
+  code: string;
+  inteiras: number;
+  meias: number;
+}): Promise<{ ok: true; preview: CouponPreview } | { ok: false; error: string }> {
+  const code = input.code.trim().toUpperCase();
+  if (!code) return { ok: false, error: 'Digite o cupom.' };
+
+  const { createAdminClient } = await import('@/lib/supabase/admin');
+  const { data, error } = await createAdminClient().rpc('preview_coupon_discount', {
+    p_schedule_id: input.scheduleId,
+    p_code: code,
+    p_inteiras: input.inteiras,
+    p_meias: input.meias,
+  });
+  if (error) {
+    console.error('[previewCouponAction]', error);
+    return { ok: false, error: 'Não consegui validar o cupom. Tente de novo.' };
+  }
+  const row = data?.[0];
+  if (!row) return { ok: false, error: 'Não consegui validar o cupom. Tente de novo.' };
+  return { ok: true, preview: row as CouponPreview };
+}
+
+/**
+ * Valida o código do vendedor no checkout (feedback ao vivo no campo).
+ * Devolve só o primeiro nome — o código é público por natureza (está no
+ * link compartilhado), então não expõe nada além do que o próprio vendedor
+ * divulga.
+ */
+export async function checkSellerCodeAction(
+  code: string
+): Promise<{ valid: boolean; name?: string }> {
+  const normalized = normalizeRefCode(code ?? '');
+  if (!REF_CODE_RE.test(normalized)) return { valid: false };
+
+  const { createAdminClient } = await import('@/lib/supabase/admin');
+  const { data } = await createAdminClient()
+    .from('sellers')
+    .select('full_name')
+    .eq('ref_code', normalized)
+    .eq('active', true)
+    .maybeSingle();
+  if (!data) return { valid: false };
+  return { valid: true, name: data.full_name.split(' ')[0] };
 }

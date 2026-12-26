@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { updateSellerAction } from '../actions';
+import { buildSellerLink } from '@/lib/seller-ref';
 
 const inputClass =
   'w-full border border-[var(--color-charcoal-200)] rounded-lg px-3 py-2 text-sm text-[var(--color-charcoal-900)] focus:outline-none focus:border-[var(--color-red-600)] focus:ring-2 focus:ring-[var(--color-red-100)] transition-colors';
@@ -18,15 +19,26 @@ export type SellerForEdit = {
   phone: string | null;
   neto_value_cents: number;
   pix_key: string | null;
+  ref_code: string | null;
   active: boolean;
+  can_owe: boolean;
+  can_request_pickup: boolean;
 };
 
 export default function EditSellerForm({
   seller,
   agencies,
+  isOwner,
+  pendingNetoRequest,
 }: {
   seller: SellerForEdit;
   agencies: Array<{ id: string; full_name: string }>;
+  /** Owner muda o neto direto; operador só abre solicitação. */
+  isOwner: boolean;
+  pendingNetoRequest: {
+    requestedNetoCents: number;
+    requestedByName: string;
+  } | null;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -34,12 +46,16 @@ export default function EditSellerForm({
   const [ok, setOk] = useState<string | null>(null);
 
   const [fullName, setFullName] = useState(seller.full_name);
+  const [role, setRole] = useState<'agency' | 'seller'>(seller.role);
   const [phone, setPhone] = useState(seller.phone ?? '');
   const [agencyId, setAgencyId] = useState(seller.agency_id ?? '');
   const [netoBRL, setNetoBRL] = useState(
     (seller.neto_value_cents / 100).toFixed(2).replace('.', ',')
   );
   const [pixKey, setPixKey] = useState(seller.pix_key ?? '');
+  const [refCode, setRefCode] = useState(seller.ref_code ?? '');
+  const [canOwe, setCanOwe] = useState(seller.can_owe);
+  const [canRequestPickup, setCanRequestPickup] = useState(seller.can_request_pickup);
 
   function save() {
     setErr(null);
@@ -53,12 +69,21 @@ export default function EditSellerForm({
         agencyId: seller.role === 'seller' ? agencyId || null : undefined,
         netoValueCents,
         pixKey: pixKey || null,
+        refCode: refCode.trim() ? refCode : undefined,
+        canOwe,
+        canRequestPickup,
+        // Role só vai quando o owner mudou (operador nem vê o seletor).
+        role: isOwner && role !== seller.role ? role : undefined,
       });
       if (!res.ok) {
         setErr(res.error);
         return;
       }
-      setOk('Alterações salvas.');
+      setOk(
+        res.netoRequested
+          ? 'Alterações salvas. A mudança de neto virou SOLICITAÇÃO — aguarda aprovação do admin em Aprovações.'
+          : 'Alterações salvas.'
+      );
       router.refresh();
     });
   }
@@ -100,6 +125,24 @@ export default function EditSellerForm({
             className={inputClass}
           />
         </div>
+        {isOwner && (
+          <div>
+            <label className={labelClass}>Tipo (role)</label>
+            <select
+              value={role}
+              onChange={(e) => setRole(e.target.value as 'agency' | 'seller')}
+              className={inputClass}
+            >
+              <option value="seller">Vendedor</option>
+              <option value="agency">Agência</option>
+            </select>
+            <p className="text-[11px] text-[var(--color-charcoal-400)] mt-1">
+              Agência enxerga as vendas dos vendedores vinculados a ela. Só o
+              admin muda o tipo; agência com vendedores vinculados não vira
+              vendedor.
+            </p>
+          </div>
+        )}
         {seller.role === 'seller' && (
           <div>
             <label className={labelClass}>Agência</label>
@@ -128,7 +171,29 @@ export default function EditSellerForm({
           <p className="text-[11px] text-[var(--color-charcoal-400)] mt-1">
             Valor devido à empresa por passageiro inteira. Meia paga metade.
             Comissão do vendedor = total da venda − neto.
+            {!isOwner && (
+              <>
+                {' '}
+                <strong className="text-amber-700">
+                  Mudar o neto precisa de aprovação do admin
+                </strong>{' '}
+                — ao salvar um valor diferente, vai uma solicitação pra aba
+                Aprovações.
+              </>
+            )}
           </p>
+          {pendingNetoRequest && (
+            <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-2">
+              Solicitação pendente: mudar pra{' '}
+              <strong>
+                {(pendingNetoRequest.requestedNetoCents / 100)
+                  .toFixed(2)
+                  .replace('.', ',')}
+              </strong>{' '}
+              (pedido de {pendingNetoRequest.requestedByName}) — aguardando o
+              admin em Aprovações.
+            </p>
+          )}
         </div>
         <div>
           <label className={labelClass}>Chave PIX (comissão)</label>
@@ -137,6 +202,58 @@ export default function EditSellerForm({
             onChange={(e) => setPixKey(e.target.value)}
             className={inputClass}
           />
+        </div>
+        <div>
+          <label className={labelClass}>Código do vendedor (link de vendas)</label>
+          <input
+            value={refCode}
+            onChange={(e) => setRefCode(e.target.value.toUpperCase())}
+            className={`${inputClass} uppercase font-mono`}
+            placeholder="Ex.: KALINE"
+          />
+          <p className="text-[11px] text-[var(--color-charcoal-400)] mt-1 break-all">
+            Link compartilhável: {buildSellerLink(refCode.trim() || seller.ref_code || '…')}.
+            Compra feita pelo site com esse código já entra vinculada a este
+            vendedor. Se o código já for de outro vendedor, aparece
+            “indisponível”.
+          </p>
+        </div>
+        <div className="md:col-span-2">
+          <label className="flex items-start gap-2 text-sm text-[var(--color-charcoal-900)]">
+            <input
+              type="checkbox"
+              checked={canOwe}
+              onChange={(e) => setCanOwe(e.target.checked)}
+              className="mt-0.5"
+            />
+            <span>
+              <span className="font-semibold">Pode ficar devendo</span>
+              <span className="block text-[11px] text-[var(--color-charcoal-400)] mt-0.5">
+                Nas vendas com cobrança online (PIX agora / link), o vendedor
+                pode receber na mão <strong>acima da comissão</strong> dele — a
+                diferença entra como dívida com a loja no 1º check-in (acerto
+                em Comissões). Desligado, a parte na mão é limitada à
+                comissão.
+              </span>
+            </span>
+          </label>
+        </div>
+        <div className="md:col-span-2">
+          <label className="flex items-start gap-2 text-sm text-[var(--color-charcoal-900)]">
+            <input
+              type="checkbox"
+              checked={canRequestPickup}
+              onChange={(e) => setCanRequestPickup(e.target.checked)}
+              className="mt-0.5"
+            />
+            <span>
+              <span className="font-semibold">Pode solicitar pega (pickup)</span>
+              <span className="block text-[11px] text-[var(--color-charcoal-400)] mt-0.5">
+                Libera o campo de pega/pickup nas pousadas nas vendas deste
+                vendedor. Desligado (padrão), ele não consegue pedir transfer.
+              </span>
+            </span>
+          </label>
         </div>
       </div>
 

@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { createClient } from '@/lib/supabase/server';
+import { isOwnerUser } from '@/lib/admin';
 import { parseDateRange } from '@/lib/date-range';
 import AdminPrintButton from '@/components/AdminPrintButton';
 import XlsxDownloadButton from '@/components/XlsxDownloadButton';
@@ -48,7 +50,7 @@ export default async function AdminVendedorDetailPage({
 
   const { data: seller } = await admin
     .from('sellers')
-    .select('id, user_id, role, agency_id, full_name, phone, neto_value_cents, pix_key, active, created_at')
+    .select('id, user_id, role, agency_id, full_name, phone, neto_value_cents, pix_key, ref_code, active, can_owe, can_request_pickup, created_at')
     .eq('id', id)
     .maybeSingle();
   if (!seller) notFound();
@@ -66,6 +68,20 @@ export default async function AdminVendedorDetailPage({
 
   const report = await getSellerReport(seller.id, range);
   const t = report.totals;
+
+  // Owner muda o neto direto; operador abre solicitação (migration 053).
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const isOwner = user ? await isOwnerUser(user.id) : false;
+
+  const { data: pendingReq } = await admin
+    .from('seller_neto_requests')
+    .select('requested_neto_cents, requested_by_name')
+    .eq('seller_id', seller.id)
+    .eq('status', 'pending')
+    .maybeSingle();
 
   return (
     <div className="space-y-6">
@@ -94,6 +110,15 @@ export default async function AdminVendedorDetailPage({
         <EditSellerForm
           seller={seller as SellerForEdit}
           agencies={agencies ?? []}
+          isOwner={isOwner}
+          pendingNetoRequest={
+            pendingReq
+              ? {
+                  requestedNetoCents: pendingReq.requested_neto_cents,
+                  requestedByName: pendingReq.requested_by_name,
+                }
+              : null
+          }
         />
       </div>
 

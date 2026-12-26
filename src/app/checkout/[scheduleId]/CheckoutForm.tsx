@@ -1,8 +1,14 @@
 'use client';
 
-import { useState, useTransition, useCallback, useRef } from 'react';
-import { createBookingAction } from './actions';
+import { useState, useTransition, useCallback, useRef, useEffect } from 'react';
+import {
+  createBookingAction,
+  checkSellerCodeAction,
+  previewCouponAction,
+  type CouponPreview,
+} from './actions';
 import { captureLeadAction } from './lead-actions';
+import { REF_CODE_RE, normalizeRefCode } from '@/lib/seller-ref';
 import TurnstileWidget from '@/components/TurnstileWidget';
 import { analytics } from '@/lib/analytics';
 import { isValidCpf, normalizeCpf } from '@/lib/cpf';
@@ -10,7 +16,10 @@ import { useCookieConsent } from '@/lib/use-cookie-consent';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-type Passenger = { full_name: string; document: string; is_child: boolean };
+// kind: inteira (adulto) | meia (6–10 anos, paga metade) | free (até 5
+// anos, não paga mas ocupa vaga — exige uma inteira na mesma reserva).
+type PassengerKind = 'inteira' | 'meia' | 'free';
+type Passenger = { full_name: string; document: string; kind: PassengerKind };
 
 type Props = {
   scheduleId: string;
@@ -21,6 +30,9 @@ type Props = {
    */
   pricingMode: 'per_passenger' | 'per_slot';
   maxPassengers: number;
+  /** Código do vendedor vindo do cookie do link /v/<code> (já validado). */
+  defaultSellerCode?: string;
+  defaultSellerName?: string | null;
 };
 
 const PRICE_FORMATTER = new Intl.NumberFormat('pt-BR', {
@@ -33,6 +45,8 @@ export default function CheckoutForm({
   unitPriceCents,
   pricingMode,
   maxPassengers,
+  defaultSellerCode = '',
+  defaultSellerName = null,
 }: Props) {
   const [contact, setContact] = useState({
     fullName: '',
@@ -41,9 +55,82 @@ export default function CheckoutForm({
     cpf: '',
   });
   const [passengers, setPassengers] = useState<Passenger[]>([
-    { full_name: '', document: '', is_child: false },
+    { full_name: '', document: '', kind: 'inteira' },
   ]);
   const [notes, setNotes] = useState('');
+  // Código de indicação do vendedor — pré-preenchido pelo cookie do link
+  // /v/<code>; se o cliente digitar outro, o digitado vence. Validação ao
+  // vivo só pra pegar erro de digitação: código inválido não trava a compra
+  // (o servidor ignora).
+  const [sellerCode, setSellerCode] = useState(defaultSellerCode);
+  const [sellerCheck, setSellerCheck] = useState<
+    { state: 'idle' } | { state: 'ok'; name: string } | { state: 'bad' }
+  >(defaultSellerName ? { state: 'ok', name: defaultSellerName } : { state: 'idle' });
+
+  // Cupom de desconto — preview 100% server-side (mesma função SQL da
+  // criação da reserva). `appliedCode` dispara o cálculo; o effect refaz o
+  // preview quando a composição de passageiros muda (o desconto pode mudar,
+  // ex. nth_pessoa). Se o cupom deixar de valer, mostra o motivo e o submit
+  // simplesmente não envia o cupom.
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCode, setAppliedCode] = useState<string | null>(null);
+  const [couponPreview, setCouponPreview] = useState<CouponPreview | null>(null);
+  // "Validando…" = cupom aplicado mas o preview ainda não voltou — derivado,
+  // sem setState síncrono no effect (regra react-hooks/set-state-in-effect).
+  const couponPending = appliedCode !== null && couponPreview === null;
+
+  const inteiras = passengers.filter((p) => p.kind === 'inteira').length;
+  const meias = passengers.filter((p) => p.kind === 'meia').length;
+  const frees = passengers.filter((p) => p.kind === 'free').length;
+
+  useEffect(() => {
+    if (!appliedCode) return;
+    let alive = true;
+    previewCouponAction({ scheduleId, code: appliedCode, inteiras, meias })
+      .then((res) => {
+        if (!alive) return;
+        setCouponPreview(res.ok ? res.preview : null);
+      })
+      .catch(() => {
+        // Erro de rede: mantém o estado atual; o submit re-valida no servidor.
+      });
+    return () => {
+      alive = false;
+    };
+  }, [appliedCode, inteiras, meias, scheduleId]);
+
+  const couponOk = appliedCode !== null && couponPreview?.valido === true;
+  const finalTotalCents = couponOk ? couponPreview.total_liquido_cents : null;
+
+  const aplicarCupom = () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) return;
+    setCouponPreview(null);
+    setAppliedCode(code);
+  };
+
+  const removerCupom = () => {
+    setAppliedCode(null);
+    setCouponPreview(null);
+    setCouponInput('');
+  };
+
+  const handleSellerCodeBlur = () => {
+    const code = normalizeRefCode(sellerCode);
+    if (!code) {
+      setSellerCheck({ state: 'idle' });
+      return;
+    }
+    if (!REF_CODE_RE.test(code)) {
+      setSellerCheck({ state: 'bad' });
+      return;
+    }
+    void checkSellerCodeAction(code)
+      .then((res) =>
+        setSellerCheck(res.valid && res.name ? { state: 'ok', name: res.name } : { state: 'bad' })
+      )
+      .catch(() => setSellerCheck({ state: 'idle' }));
+  };
   // Opt-in de e-mail marketing. null = usuário ainda não mexeu → herda a
   // preferência "E-mails de ofertas" do banner de cookies (pré-marca).
   const consent = useCookieConsent();
@@ -77,8 +164,13 @@ export default function CheckoutForm({
     });
   };
 
+  // Mesma conta do servidor (create_booking_pending): inteira = preço
+  // cheio, meia = metade (divisão inteira), free = R$ 0 (mas ocupa vaga).
+  const meiaCents = Math.floor(unitPriceCents / 2);
   const total =
-    pricingMode === 'per_slot' ? unitPriceCents : unitPriceCents * passengers.length;
+    pricingMode === 'per_slot'
+      ? unitPriceCents
+      : unitPriceCents * inteiras + meiaCents * meias;
 
   const updatePassenger = (idx: number, patch: Partial<Passenger>) => {
     setPassengers((prev) => prev.map((p, i) => (i === idx ? { ...p, ...patch } : p)));
@@ -100,12 +192,20 @@ export default function CheckoutForm({
       setError('Informe o nome de cada passageiro.');
       return;
     }
+    // Regra: criança grátis (até 5 anos) só embarca acompanhada de um
+    // adulto com passagem inteira na mesma reserva.
+    if (frees > 0 && inteiras === 0) {
+      setError(
+        'Criança grátis (até 5 anos) precisa de um adulto (passagem inteira) na mesma reserva.'
+      );
+      return;
+    }
     if (!turnstileToken) {
       setError('Aguarde a verificação anti-spam carregar.');
       return;
     }
 
-    analytics.beginCheckout(scheduleId, total / 100, passengers.length);
+    analytics.beginCheckout(scheduleId, (finalTotalCents ?? total) / 100, passengers.length);
 
     startTransition(async () => {
       const result = await createBookingAction({
@@ -118,10 +218,15 @@ export default function CheckoutForm({
         passengers: passengers.map((p) => ({
           full_name: p.full_name,
           document: p.document || undefined,
-          is_child: p.is_child,
+          is_child: p.kind === 'meia',
+          is_free: p.kind === 'free',
         })),
         turnstileToken,
         marketingOptIn,
+        sellerCode: sellerCode.trim() || undefined,
+        // Só envia o cupom quando o preview confirmou — cupom que deixou de
+        // valer (ex. tirou um passageiro) não trava a reserva.
+        couponCode: couponOk ? (appliedCode ?? undefined) : undefined,
       });
       // On success, server action redirects (this branch only runs on error)
       if (result && !result.ok) {
@@ -222,7 +327,7 @@ export default function CheckoutForm({
               onClick={() =>
                 setPassengers((p) =>
                   p.length < maxPassengers
-                    ? [...p, { full_name: '', document: '', is_child: false }]
+                    ? [...p, { full_name: '', document: '', kind: 'inteira' as const }]
                     : p
                 )
               }
@@ -265,21 +370,109 @@ export default function CheckoutForm({
                   />
                 </Field>
               </div>
-              <label className="flex items-center gap-2 mt-3 text-sm text-[var(--color-charcoal-700)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={p.is_child}
-                  onChange={(e) => updatePassenger(idx, { is_child: e.target.checked })}
-                  className="w-4 h-4 rounded border-[var(--color-charcoal-300)] accent-[var(--color-red-600)]"
-                />
-                Criança (até 12 anos)
-              </label>
+              <div className="mt-3 max-w-sm">
+                <Field label="Tipo de passagem">
+                  <select
+                    value={p.kind}
+                    onChange={(e) =>
+                      updatePassenger(idx, { kind: e.target.value as PassengerKind })
+                    }
+                    className={`${inputClass} bg-white`}
+                  >
+                    <option value="inteira">Inteira (a partir de 11 anos)</option>
+                    <option value="meia">Meia — criança de 6 a 10 anos</option>
+                    <option value="free">Grátis — criança até 5 anos</option>
+                  </select>
+                </Field>
+                {p.kind === 'free' && (
+                  <p className="text-xs text-[var(--color-charcoal-500)] mt-1.5">
+                    Não paga, mas ocupa uma vaga — e precisa de um adulto com
+                    passagem inteira na mesma reserva.
+                  </p>
+                )}
+              </div>
             </div>
           ))}
         </div>
       </section>
 
       <section className="rounded-2xl border border-[var(--color-charcoal-100)] bg-white p-6 sm:p-8">
+        <div className="mb-4">
+          <Field label="Cupom de desconto (opcional)">
+            <div className="flex items-stretch gap-2 max-w-md">
+              <input
+                type="text"
+                autoComplete="off"
+                value={couponInput}
+                onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    aplicarCupom();
+                  }
+                }}
+                disabled={appliedCode !== null}
+                className={`${inputClass} uppercase disabled:bg-[var(--color-charcoal-50)]`}
+              />
+              {appliedCode === null ? (
+                <button
+                  type="button"
+                  onClick={aplicarCupom}
+                  disabled={couponPending || !couponInput.trim()}
+                  className="shrink-0 rounded-lg bg-[var(--color-charcoal-900)] hover:bg-black text-white text-sm font-semibold px-4 transition-colors disabled:opacity-50"
+                >
+                  {couponPending ? 'Validando…' : 'Aplicar'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={removerCupom}
+                  className="shrink-0 rounded-lg border border-[var(--color-charcoal-200)] text-[var(--color-charcoal-700)] text-sm font-semibold px-4 hover:border-[var(--color-charcoal-400)] transition-colors"
+                >
+                  Remover
+                </button>
+              )}
+            </div>
+          </Field>
+          {couponOk && couponPreview && (
+            <p className="text-xs text-emerald-700 mt-1.5">
+              ✓ Cupom {appliedCode} aplicado
+              {couponPreview.descricao ? ` — ${couponPreview.descricao}` : ''}: −{' '}
+              {PRICE_FORMATTER.format(couponPreview.desconto_cents / 100)}
+            </p>
+          )}
+          {appliedCode !== null && !couponPending && couponPreview && !couponPreview.valido && (
+            <p className="text-xs text-[var(--color-red-700)] mt-1.5">
+              {couponPreview.motivo ?? 'Cupom inválido.'}
+            </p>
+          )}
+        </div>
+        <div className="mb-4">
+          <Field label="Código do vendedor (opcional)">
+            <input
+              type="text"
+              autoComplete="off"
+              value={sellerCode}
+              onChange={(e) => {
+                setSellerCode(e.target.value.toUpperCase());
+                setSellerCheck({ state: 'idle' });
+              }}
+              onBlur={handleSellerCodeBlur}
+              className={`${inputClass} uppercase max-w-xs`}
+            />
+          </Field>
+          {sellerCheck.state === 'ok' && (
+            <p className="text-xs text-emerald-700 mt-1.5">
+              ✓ Vendedor: {sellerCheck.name}
+            </p>
+          )}
+          {sellerCheck.state === 'bad' && (
+            <p className="text-xs text-[var(--color-charcoal-500)] mt-1.5">
+              Código não encontrado — confira com quem te indicou (a compra
+              segue normal sem ele).
+            </p>
+          )}
+        </div>
         <Field label="Observações (opcional)">
           <textarea
             value={notes}
@@ -303,6 +496,11 @@ export default function CheckoutForm({
             </span>
           </span>
         </label>
+        <p className="mt-3 text-xs text-[var(--color-charcoal-500)] leading-relaxed">
+          Ao reservar, você concorda em receber as comunicações da sua reserva
+          (confirmação, ticket, lembretes e avisos de alteração) por e-mail e
+          WhatsApp nos contatos informados.
+        </p>
       </section>
 
       <section className="rounded-2xl bg-[var(--color-charcoal-900)] text-white p-6 sm:p-8">
@@ -314,17 +512,34 @@ export default function CheckoutForm({
             </span>
           ) : (
             <span>
-              {passengers.length} {passengers.length === 1 ? 'passageiro' : 'passageiros'} ×{' '}
-              {PRICE_FORMATTER.format(unitPriceCents / 100)}
+              {[
+                inteiras > 0
+                  ? `${inteiras} inteira${inteiras === 1 ? '' : 's'} × ${PRICE_FORMATTER.format(unitPriceCents / 100)}`
+                  : null,
+                meias > 0
+                  ? `${meias} meia${meias === 1 ? '' : 's'} × ${PRICE_FORMATTER.format(meiaCents / 100)}`
+                  : null,
+                frees > 0 ? `${frees} grátis (até 5 anos)` : null,
+              ]
+                .filter(Boolean)
+                .join(' + ')}
             </span>
           )}
         </div>
+        {couponOk && couponPreview && (
+          <div className="flex justify-between items-center mb-3 text-sm">
+            <span className="text-white/70">Cupom {appliedCode}</span>
+            <span className="font-semibold text-emerald-400">
+              − {PRICE_FORMATTER.format(couponPreview.desconto_cents / 100)}
+            </span>
+          </div>
+        )}
         <div className="flex justify-between items-baseline">
           <span className="text-[10px] font-bold tracking-[0.2em] uppercase text-white/60">
             Total
           </span>
           <span className="font-sans text-3xl sm:text-4xl font-black text-[var(--color-red-300)] leading-none">
-            {PRICE_FORMATTER.format(total / 100)}
+            {PRICE_FORMATTER.format((finalTotalCents ?? total) / 100)}
           </span>
         </div>
       </section>

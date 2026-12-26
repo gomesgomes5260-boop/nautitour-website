@@ -7,7 +7,7 @@ A única fonte para números em criativos. Conferido em 09/out/2026 contra o ban
 
 | Fato | Valor |
 |---|---|
-| Preço | **R$ 60 por pessoa** (no site aparece "de R$ 70 por R$ 60") |
+| Preço | **R$ 70 inteira** · meia **R$ 35** (6–10 anos) · **grátis até 5 anos** (ocupa vaga, exige 1 inteira) — vigente desde 26/12/2026 |
 | Duração | **2h30** |
 | Roteiro | **12 praias e 3 ilhas**, com **3 paradas para mergulho de até 20 min**: Praia de João Fernandes, Ilha Feia e Praia da Tartaruga |
 | Saídas | **Sáb e dom: 9h30 e 12h · Seg a sex: 11h30** |
@@ -25,7 +25,7 @@ A única fonte para números em criativos. Conferido em 09/out/2026 contra o ban
 |---|---|
 | Preço | **A partir de R$ 1.200** (meia diária) |
 | Duração | **3 horas** |
-| Capacidade | **Até 12 pessoas** (confirmado pelo dono em 09/out). O banco ainda diz 10 em `tours.max_capacity` da `lancha-privativa`: corrigir no próximo PR de código |
+| Capacidade | **Até 12 pessoas** (confirmado pelo dono em 09/out). `tours.max_capacity` da `lancha-privativa` atualizado pra 12 em 09/out |
 | Roteiro | Sob medida, parte norte da península, com paradas para mergulho |
 | Inclui | Água mineral, gelo e carvão (impresso 2024) |
 | Como fecha | Escolhe data e horário no site e finaliza **pelo WhatsApp**; pagamento combinado com o atendimento |

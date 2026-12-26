@@ -19,6 +19,8 @@ export async function sendBookingConfirmationFor(
       passenger_count,
       total_cents,
       currency,
+      coupon_code,
+      discount_cents,
       tour:tours ( name ),
       schedule:tour_schedules ( departure_at, pier:embarkation_piers ( name, address, google_maps_url, fee_cents ) ),
       customer:customers ( email, full_name, phone )
@@ -46,6 +48,8 @@ export async function sendBookingConfirmationFor(
     passenger_count: number;
     total_cents: number;
     currency: string;
+    coupon_code: string | null;
+    discount_cents: number;
     tour: { name: string } | { name: string }[] | null;
     schedule:
       | { departure_at: string; pier: PierJoined | PierJoined[] | null }
@@ -96,6 +100,8 @@ export async function sendBookingConfirmationFor(
     passengerCount: b.passenger_count,
     totalCents: b.total_cents,
     currency: b.currency,
+    couponCode: b.coupon_code,
+    discountCents: b.discount_cents,
     siteUrl,
     pier: pier
       ? {
@@ -110,6 +116,32 @@ export async function sendBookingConfirmationFor(
   });
 
   const result = await sendEmail({ to: customer.email, subject, html, text });
+
+  // WhatsApp de confirmação pro cliente (best-effort, no-op sem OPENWA_*).
+  // Só no 1º envio: reenvio manual do admin passa notifyTeam: false e não
+  // repete o zap. Funciona mesmo com e-mail placeholder .invalid.
+  if (opts?.notifyTeam !== false) {
+    try {
+      const { sendWhatsAppText } = await import('@/lib/openwa');
+      const { waPaymentConfirmed } = await import('@/lib/wa-messages');
+      const { formatBrtDateTime } = await import('@/lib/team-notify');
+      const ticketUrl = `${siteUrl.replace(/\/$/, '')}/ticket/${encodeURIComponent(b.booking_code)}`;
+      await sendWhatsAppText(
+        customer.phone,
+        waPaymentConfirmed({
+          firstName: (customer.full_name ?? '').trim().split(/\s+/)[0],
+          code: b.booking_code,
+          when: formatBrtDateTime(schedule?.departure_at ?? null),
+          pierLine: pier
+            ? `📍 Embarque: ${pier.name}${pier.address ? ` — ${pier.address}` : ''}`
+            : null,
+          ticketUrl,
+        })
+      );
+    } catch (err) {
+      console.error('[email-flow] whatsapp confirm', err);
+    }
+  }
 
   // Aviso interno pra caixa da equipe (reservas@) — toda confirmação nova.
   // Reenvio manual do admin passa notifyTeam: false pra não duplicar.

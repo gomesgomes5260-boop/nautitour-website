@@ -4,7 +4,12 @@ import { ChevronRight } from 'lucide-react';
 import Container from './Container';
 import { LANCHA_PRICE_FROM } from '@/lib/pricing';
 
-export default function HeroSection() {
+export default function HeroSection({
+  escunaPriceFrom,
+}: {
+  /** "A partir de" da escuna, vindo do banco (ex.: "R$ 70"). */
+  escunaPriceFrom?: string | null;
+}) {
   return (
     <>
       {/* === HERO === */}
@@ -95,9 +100,8 @@ export default function HeroSection() {
               href="/passeio-escuna"
               title="Passeio de Escuna em Búzios"
               meta="2h30 de passeio · 12 praias, 3 ilhas"
-              priceFrom="R$60"
+              priceFrom={escunaPriceFrom ?? 'R$ 70'}
               pricePer="/ pessoa"
-              priceStrike="R$70,00"
               imgSrc="/images/photos/escuna/escuna-pier-01.jpg"
               imgAlt="Escuna em Búzios"
               badge="Mais procurado"
@@ -106,7 +110,7 @@ export default function HeroSection() {
             />
             <TourCard
               href="/passeio-lancha"
-              title="Lancha Privativa 3h"
+              title="Lancha Privativa 4h"
               meta="Saída flexível · até 8 pessoas · roteiro custom"
               priceFrom={LANCHA_PRICE_FROM}
               imgSrc="https://hpinfkvfzezuizmeqsfm.supabase.co/storage/v1/object/public/site-images/misc/seq-0002-close-b73acd05.webp"

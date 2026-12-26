@@ -10,18 +10,23 @@ import { MapSection } from "@/components/Footer";
 import Footer from "@/components/Footer";
 import JsonLd from "@/components/JsonLd";
 import { localBusinessJsonLd } from "@/lib/site-jsonld";
+import { getEscunaMinPriceCents, formatPriceFrom } from "@/lib/escuna-price";
 
 // Galeria vem do banco (tag galeria-home) — editável em /admin/imagens.
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
   const galleryPhotos = await getGalleryPhotos("galeria-home", HOME_GALLERY);
+  // Preço real da escuna ("A partir de") — nunca mais fixo no código.
+  const escunaMinCents = await getEscunaMinPriceCents();
   return (
     <>
       <JsonLd data={localBusinessJsonLd()} />
       <Header />
       <main>
-        <HeroSection />
+        <HeroSection
+          escunaPriceFrom={escunaMinCents != null ? formatPriceFrom(escunaMinCents) : null}
+        />
         <HowToBook />
         <WhyChooseUs />
         <PhotoGallery

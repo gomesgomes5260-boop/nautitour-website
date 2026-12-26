@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { calcSellerPayoutCents } from './seller-payout-calc';
+import {
+  calcSellerPayoutCents,
+  calcSellerSettlementCents,
+} from './seller-payout-calc';
 
 describe('calcSellerPayoutCents', () => {
   it('caso base: 2 inteiras, sinal cobre a comissão', () => {
@@ -78,5 +81,66 @@ describe('calcSellerPayoutCents', () => {
         amountPaidCents: 10000,
       })
     ).toBe(10000);
+  });
+});
+
+describe('calcSellerSettlementCents (pagamento misto, migration 052)', () => {
+  // Base dos cenários: 2 inteiras × R$150 = R$300; neto R$100 → earns R$100.
+  const base = { netoValueCents: 10000, fullCount: 2, childCount: 0, totalCents: 30000 };
+
+  it('na mão abaixo da comissão → loja ainda deve a diferença, sem dívida', () => {
+    // earns R$100, segurou R$60 → payout R$40, dívida 0
+    expect(calcSellerSettlementCents({ ...base, cashInHandCents: 6000 })).toEqual({
+      payoutCents: 4000,
+      debtCents: 0,
+    });
+  });
+
+  it('na mão exatamente a comissão → quitado dos dois lados', () => {
+    expect(calcSellerSettlementCents({ ...base, cashInHandCents: 10000 })).toEqual({
+      payoutCents: 0,
+      debtCents: 0,
+    });
+  });
+
+  it('na mão acima da comissão (can_owe) → vendedor fica devendo o excedente', () => {
+    // segurou R$150, earns R$100 → dívida R$50
+    expect(calcSellerSettlementCents({ ...base, cashInHandCents: 15000 })).toEqual({
+      payoutCents: 0,
+      debtCents: 5000,
+    });
+  });
+
+  it('nada na mão (pix do total) → payout = comissão cheia', () => {
+    expect(calcSellerSettlementCents({ ...base, cashInHandCents: 0 })).toEqual({
+      payoutCents: 10000,
+      debtCents: 0,
+    });
+  });
+
+  it('meia usa floor(neto/2), igual à fórmula clássica', () => {
+    // neto 9999: 1 inteira + 1 meia → devido 14998; total R$250 → earns 10002
+    // segurou R$120,00 → dívida 12000−10002 = 1998
+    expect(
+      calcSellerSettlementCents({
+        netoValueCents: 9999,
+        fullCount: 1,
+        childCount: 1,
+        totalCents: 25000,
+        cashInHandCents: 12000,
+      })
+    ).toEqual({ payoutCents: 0, debtCents: 1998 });
+  });
+
+  it('earns zero (neto ≥ total) com valor na mão → tudo vira dívida', () => {
+    expect(
+      calcSellerSettlementCents({
+        netoValueCents: 20000,
+        fullCount: 2,
+        childCount: 0,
+        totalCents: 30000,
+        cashInHandCents: 5000,
+      })
+    ).toEqual({ payoutCents: 0, debtCents: 5000 });
   });
 });

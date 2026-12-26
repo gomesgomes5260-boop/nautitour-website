@@ -17,7 +17,12 @@ export type Seller = {
   phone: string | null;
   neto_value_cents: number;
   pix_key: string | null;
+  ref_code: string | null;
   active: boolean;
+  /** Autorizado a receber na mão acima da comissão (dívida no acerto). */
+  can_owe: boolean;
+  /** Pode solicitar pega/pickup nas pousadas (operador habilita um a um). */
+  can_request_pickup: boolean;
 };
 
 export async function getSellerForUser(userId: string): Promise<Seller | null> {
@@ -26,7 +31,7 @@ export async function getSellerForUser(userId: string): Promise<Seller | null> {
   const { data, error } = await admin
     .from('sellers')
     .select(
-      'id, user_id, role, agency_id, full_name, phone, neto_value_cents, pix_key, active'
+      'id, user_id, role, agency_id, full_name, phone, neto_value_cents, pix_key, ref_code, active, can_owe, can_request_pickup'
     )
     .eq('user_id', userId)
     .eq('active', true)

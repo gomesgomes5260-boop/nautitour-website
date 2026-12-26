@@ -81,6 +81,8 @@ export default async function ReservaPage({
       passenger_count,
       total_cents,
       currency,
+      coupon_code,
+      discount_cents,
       created_at,
       expires_at,
       tour:tours ( name, slug ),
@@ -100,6 +102,8 @@ export default async function ReservaPage({
     passenger_count: number;
     total_cents: number;
     currency: string;
+    coupon_code: string | null;
+    discount_cents: number;
     created_at: string;
     expires_at: string | null;
     tour: { name: string; slug: string } | { name: string; slug: string }[] | null;
@@ -307,6 +311,13 @@ export default async function ReservaPage({
                 </Item>
               )}
               <Item label="Passageiros">{b.passenger_count}</Item>
+              {b.discount_cents > 0 && (
+                <Item label={`Desconto${b.coupon_code ? ` (cupom ${b.coupon_code})` : ''}`}>
+                  <span className="font-semibold text-emerald-700">
+                    − {PRICE_FORMATTER.format(b.discount_cents / 100)}
+                  </span>
+                </Item>
+              )}
               <Item label="Total">
                 <span className="font-sans font-bold text-[var(--color-red-600)]">
                   {PRICE_FORMATTER.format(b.total_cents / 100)}
