@@ -171,7 +171,21 @@ export default async function AdminBookingDetailPage({
   const tour = Array.isArray(b.tour) ? b.tour[0] : b.tour;
   const schedule = Array.isArray(b.schedule) ? b.schedule[0] : b.schedule;
   const customer = Array.isArray(b.customer) ? b.customer[0] : b.customer;
-  const st = STATUS_LABEL[b.status];
+  // "Cancelada" sem nenhum pagamento e com soft-hold (expires_at) = PIX que
+  // expirou sem pagar. Rótulo próprio pra não parecer que houve estorno
+  // (pedido do dono, 26/dez).
+  const neverPaid =
+    b.status === 'cancelled' &&
+    !!b.expires_at &&
+    (b.amount_paid_cents ?? 0) === 0 &&
+    !b.payments.some((p) => p.status === 'paid');
+  const st = neverPaid
+    ? {
+        label: 'Não paga (expirou)',
+        cls: 'bg-[var(--color-charcoal-100)] text-[var(--color-charcoal-700)]',
+        dot: 'bg-[var(--color-charcoal-400)]',
+      }
+    : STATUS_LABEL[b.status];
 
   const { data: eventsRaw } = await admin
     .from('booking_events')

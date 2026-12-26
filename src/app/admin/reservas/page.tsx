@@ -101,6 +101,7 @@ export default async function AdminReservasPage({
       total_cents,
       currency,
       created_at,
+      expires_at,
       amount_paid_cents,
       tour:tours ( name ),
       schedule:tour_schedules ( departure_at ),
@@ -131,6 +132,7 @@ export default async function AdminReservasPage({
     currency: string;
     created_at: string;
     amount_paid_cents: number | null;
+    expires_at: string | null;
     tour: { name: string } | { name: string }[] | null;
     schedule: { departure_at: string } | { departure_at: string }[] | null;
     customer:
@@ -248,16 +250,26 @@ export default async function AdminReservasPage({
               const cust = Array.isArray(b.customer)
                 ? b.customer[0]
                 : b.customer;
-              const st = STATUS_LABEL[b.status] ?? {
-                label: b.status,
-                cls: 'bg-[var(--color-charcoal-100)] text-[var(--color-charcoal-700)]',
-                dot: 'bg-[var(--color-charcoal-400)]',
-              };
               const pay = paymentSummary({
                 totalCents: b.total_cents,
                 amountPaidCents: b.amount_paid_cents,
                 payments: b.payments,
               });
+              // Cancelada sem nenhum pagamento e com soft-hold = PIX que
+              // expirou sem pagar: rótulo neutro pra não parecer estorno.
+              const neverPaid =
+                b.status === 'cancelled' && !!b.expires_at && pay.paidCents === 0;
+              const st = neverPaid
+                ? {
+                    label: 'Não paga',
+                    cls: 'bg-[var(--color-charcoal-100)] text-[var(--color-charcoal-700)]',
+                    dot: 'bg-[var(--color-charcoal-400)]',
+                  }
+                : (STATUS_LABEL[b.status] ?? {
+                    label: b.status,
+                    cls: 'bg-[var(--color-charcoal-100)] text-[var(--color-charcoal-700)]',
+                    dot: 'bg-[var(--color-charcoal-400)]',
+                  });
               const showPartial =
                 pay.state === 'partial' && paymentSummaryApplies(b.status);
               return (
