@@ -3,8 +3,12 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { isAdminUser } from '@/lib/admin';
 import { computeBookingStages } from '@/lib/booking-stages';
+import { paymentSummary } from '@/lib/payment-summary';
 import SendNamesLink from './SendNamesLink';
+import MarkBoardedButton from '@/app/admin/reservas/[code]/MarkBoardedButton';
+import RegisterStorePaymentButton from '@/app/admin/reservas/[code]/RegisterStorePaymentButton';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,25 +45,52 @@ export default async function VendedorReservaDetailPage({
 }) {
   const { code } = await params;
 
-  // Client user-scoped: se a reserva não é do vendedor (ou da agência dele),
-  // a RLS esconde a row e a página responde 404.
-  const supabase = await createClient();
-  const { data: booking } = await supabase
-    .from('bookings')
-    .select(
-      `
+  const SELECT = `
       id, booking_code, status, passenger_count, total_cents, amount_paid_cents,
       manual_payment_method, needs_pickup, pickup_address, pickup_room, notes,
       checked_in_at, created_at, customer_id,
       schedule:tour_schedules ( departure_at, pier:embarkation_piers ( name, address ) ),
       tour:tours ( name, duration_minutes ),
       passengers:booking_passengers ( full_name, is_child, is_free, is_placeholder )
-      `
-    )
+      `;
+
+  // Client user-scoped: se a reserva não é do vendedor (ou da agência dele),
+  // a RLS esconde a row e a página responde 404 — EXCETO pra admin/operador
+  // (isStaff), que pode abrir qualquer reserva pelo hub e ganha o bloco de
+  // operação (embarque concluído + registrar pagamento na loja).
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const isStaff = user ? await isAdminUser(user.id) : false;
+
+  let { data: booking } = await supabase
+    .from('bookings')
+    .select(SELECT)
     .eq('booking_code', code)
     .maybeSingle();
+  if (!booking && isStaff) {
+    const res = await createAdminClient()
+      .from('bookings')
+      .select(SELECT)
+      .eq('booking_code', code)
+      .maybeSingle();
+    booking = res.data;
+  }
 
   if (!booking) notFound();
+
+  // Pago × falta consolidado (sinal + cobranças pagas) pro bloco de
+  // operação do staff. payments não é legível pelo client do vendedor,
+  // então vem do admin client — só quando é staff olhando.
+  let staffPayments: { amount_cents: number; status: string }[] = [];
+  if (isStaff) {
+    const { data: payRows } = await createAdminClient()
+      .from('payments')
+      .select('amount_cents, status')
+      .eq('booking_id', (booking as { id: string }).id);
+    staffPayments = payRows ?? [];
+  }
 
   type PierJoined = { name: string; address: string | null };
   type Row = {
@@ -167,6 +198,53 @@ export default async function VendedorReservaDetailPage({
           <ExternalLink size={14} />
         </a>
       )}
+
+      {/* Bloco de operação — só admin/operador (vendedor comum não vê):
+          registrar pagamento do restante na loja + embarque concluído. */}
+      {isStaff &&
+        !isDead &&
+        (() => {
+          const pay = paymentSummary({
+            totalCents: b.total_cents,
+            amountPaidCents: b.amount_paid_cents,
+            payments: staffPayments,
+          });
+          const canPay =
+            pay.dueCents > 0 && (b.status === 'confirmed' || b.status === 'completed');
+          const canBoard = b.status === 'confirmed' && !b.checked_in_at;
+          if (!canPay && !canBoard && pay.dueCents === 0 && b.status !== 'confirmed')
+            return null;
+          return (
+            <div className="rounded-2xl border border-[var(--color-charcoal-100)] bg-white p-6 space-y-3">
+              <h2 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--color-charcoal-500)]">
+                Operação · equipe
+              </h2>
+              <p
+                className={`text-sm font-semibold ${
+                  pay.dueCents > 0 ? 'text-amber-800' : 'text-emerald-700'
+                }`}
+              >
+                {pay.dueCents > 0
+                  ? `💰 ${PRICE.format(pay.paidCents / 100)} pago · falta ${PRICE.format(pay.dueCents / 100)}`
+                  : '✅ Pagamento completo'}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                {canPay && (
+                  <RegisterStorePaymentButton
+                    bookingCode={b.booking_code}
+                    dueCents={pay.dueCents}
+                  />
+                )}
+                {canBoard && <MarkBoardedButton bookingCode={b.booking_code} />}
+                {!canBoard && b.checked_in_at && (
+                  <span className="text-xs font-semibold text-emerald-700">
+                    ✅ Embarque realizado
+                  </span>
+                )}
+              </div>
+            </div>
+          );
+        })()}
 
       {stages && (
         <div className="rounded-2xl border border-[var(--color-charcoal-100)] bg-white p-6">
