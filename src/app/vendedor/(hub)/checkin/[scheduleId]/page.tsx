@@ -3,7 +3,6 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { createAdminClient } from '@/lib/supabase/admin';
 import CheckInButton from '@/app/admin/manifesto/[scheduleId]/CheckInButton';
-import PrintButton from '@/app/admin/manifesto/[scheduleId]/PrintButton';
 
 export const dynamic = 'force-dynamic';
 
@@ -93,7 +92,16 @@ export default async function CheckinSchedulePage({
         >
           <ArrowLeft size={16} aria-hidden /> Voltar
         </Link>
-        <PrintButton />
+        {/* PDF em nova aba — window.print() não funciona no iPhone/PWA, e
+            o PDF o iOS exibe/compartilha nativamente. */}
+        <a
+          href={`/vendedor/checkin/${scheduleId}/pdf`}
+          target="_blank"
+          rel="noopener"
+          className="inline-flex items-center gap-1.5 rounded-full bg-[#075A5E] px-4 py-2 text-xs font-bold text-white hover:opacity-90 transition-opacity"
+        >
+          📄 Exportar PDF
+        </a>
       </div>
 
       <div>
