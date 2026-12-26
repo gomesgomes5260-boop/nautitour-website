@@ -30,14 +30,20 @@ const METHOD_LABEL: Record<string, string> = {
   debit_card: 'Cartão de débito',
 };
 
-// Rótulo amigável da origem de tráfego (bookings.traffic_source, gravada
-// pelo middleware via cookie nt_src desde 26/12).
-function trafficLabel(src: string | null): string | null {
+// Origem SIMPLIFICADA (pedido do dono 26/dez: "google, meta, whats,
+// site..."). traffic_source vem do cookie nt_src (middleware, desde 26/12).
+function simpleTraffic(src: string | null): string | null {
   if (!src) return null;
-  if (src === 'google-ads') return 'Google Ads';
-  if (src.startsWith('google-ads:')) return `Google Ads · campanha ${src.slice(11)}`;
-  if (src === 'meta-ads') return 'Meta Ads (Facebook/Instagram)';
-  if (src.startsWith('utm:')) return `UTM ${src.slice(4)}`;
+  if (src.startsWith('google-ads')) return 'Google';
+  if (src === 'meta-ads') return 'Meta';
+  if (src.startsWith('utm:')) {
+    const name = src.slice(4).split('/')[0].toLowerCase();
+    if (name.includes('whats')) return 'Whats';
+    if (name.includes('instagram') || name.includes('facebook') || name === 'meta')
+      return 'Meta';
+    if (name.includes('google')) return 'Google';
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  }
   return src;
 }
 
@@ -241,14 +247,17 @@ export default async function VendedorReservaDetailPage({
             pay.dueCents > 0 && (b.status === 'confirmed' || b.status === 'completed');
           const canBoard = b.status === 'confirmed' && !b.checked_in_at;
           const sellerJ = Array.isArray(b.seller) ? b.seller[0] : b.seller;
-          // Venda manual do vendedor não tem soft-hold (expires_at NULL);
-          // compra no site via link /v/ tem seller + expires_at.
-          const vendaLabel = sellerJ
-            ? b.expires_at
-              ? `Site — link /v/${sellerJ.ref_code ?? '?'} (${sellerJ.full_name})`
-              : `Manual — vendedor ${sellerJ.full_name}`
-            : 'Site — direto, sem link de vendedor';
-          const ads = trafficLabel(b.traffic_source);
+          // Origem numa linha só, simplificada: anúncio (Google/Meta/...),
+          // vendedor (manual = sem soft-hold; link /v/ = site + seller) e
+          // fallback Site.
+          const origem: string[] = [];
+          const ads = simpleTraffic(b.traffic_source);
+          if (ads) origem.push(ads);
+          if (sellerJ) {
+            const nome = sellerJ.full_name.split(' ')[0];
+            origem.push(b.expires_at ? `link de ${nome}` : `vendedor ${nome} (manual)`);
+          }
+          if (origem.length === 0) origem.push('Site');
           const paidRows = staffPayments.filter((p) => p.status === 'paid');
           return (
             <div className="rounded-2xl border border-[var(--color-charcoal-100)] bg-white p-6 space-y-3">
@@ -285,12 +294,8 @@ export default async function VendedorReservaDetailPage({
 
               <div className="space-y-1 border-t border-black/5 pt-3 text-xs text-[var(--color-charcoal-600)]">
                 <p>
-                  <span className="font-semibold text-[var(--color-charcoal-900)]">Venda:</span>{' '}
-                  {vendaLabel}
-                </p>
-                <p>
-                  <span className="font-semibold text-[var(--color-charcoal-900)]">Anúncio:</span>{' '}
-                  {ads ?? 'sem rastro (rastreio de anúncio ligado em 26/12 — vale pras reservas novas)'}
+                  <span className="font-semibold text-[var(--color-charcoal-900)]">Origem:</span>{' '}
+                  {origem.join(' · ')}
                 </p>
                 {b.coupon_code && (
                   <p>
