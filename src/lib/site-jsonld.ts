@@ -25,7 +25,7 @@ export function localBusinessJsonLd(): Record<string, unknown> {
       'Passeios de escuna e lancha privativa em Armação dos Búzios — RJ. Reserva online com Pix ou cartão.',
     email: 'contato@nautitour.com.br',
     telephone: BUSINESS_PHONES[0],
-    priceRange: 'R$60 - R$1200',
+    priceRange: 'R$70 - R$1500',
     address: {
       '@type': 'PostalAddress',
       streetAddress: 'Travessa dos Pescadores, 326',

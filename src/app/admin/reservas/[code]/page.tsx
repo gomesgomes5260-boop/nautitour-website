@@ -7,6 +7,7 @@ import CancelButton from './CancelButton';
 import RefundButton from './RefundButton';
 import ResendEmailButton from './ResendEmailButton';
 import RegisterStorePaymentButton from './RegisterStorePaymentButton';
+import MarkBoardedButton from './MarkBoardedButton';
 import { getAdminLabels } from '@/lib/admin-directory';
 import { paymentSummary, paymentSummaryApplies } from '@/lib/payment-summary';
 
@@ -207,6 +208,9 @@ export default async function AdminBookingDetailPage({
   const canRefund = !!lastPaidPayment && b.status !== 'refunded';
   const canRegisterPayment =
     pay.dueCents > 0 && ['confirmed', 'completed'].includes(b.status);
+  // Embarque manual direto do detalhe (QR não escaneado): só reserva
+  // confirmada e ainda sem check-in — mesma action do scanner/manifesto.
+  const canMarkBoarded = b.status === 'confirmed' && !b.checked_in_at;
   const canResendEmail = b.status === 'confirmed';
 
   return (
@@ -465,6 +469,7 @@ export default async function AdminBookingDetailPage({
                   dueCents={pay.dueCents}
                 />
               )}
+              {canMarkBoarded && <MarkBoardedButton bookingCode={b.booking_code} />}
               {canResendEmail && <ResendEmailButton bookingCode={b.booking_code} />}
               {isCancellable && (
                 <CancelButton bookingCode={b.booking_code} isPaid={hasPaidPayment} />
@@ -475,7 +480,7 @@ export default async function AdminBookingDetailPage({
                   totalPaidCents={totalPaidCents}
                 />
               )}
-              {!isCancellable && !canRefund && !canResendEmail && !canRegisterPayment && (
+              {!isCancellable && !canRefund && !canResendEmail && !canRegisterPayment && !canMarkBoarded && (
                 <p className="text-sm text-[var(--color-charcoal-500)]">
                   Nenhuma ação disponível neste estado.
                 </p>

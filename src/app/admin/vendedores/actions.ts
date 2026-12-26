@@ -239,6 +239,8 @@ export async function updateSellerAction(input: {
   canOwe?: boolean;
   /** Pode solicitar pega/pickup nas pousadas — liberado um a um pelo operador. */
   canRequestPickup?: boolean;
+  /** Tipo do vendedor (agency/seller) — SÓ o owner muda. */
+  role?: 'agency' | 'seller';
 }): Promise<
   | { ok: true; netoRequested?: boolean }
   | { ok: false; error: string }
@@ -264,6 +266,30 @@ export async function updateSellerAction(input: {
   }
   if (input.phone !== undefined) patch.phone = input.phone?.trim() || null;
   if (input.pixKey !== undefined) patch.pix_key = input.pixKey?.trim() || null;
+  // Mudança de role (vendedor ↔ agência): decisão do dono (26/dez) — só o
+  // owner. Agência com vendedores vinculados não vira vendedor.
+  if (input.role !== undefined && input.role !== current.role) {
+    if (!['agency', 'seller'].includes(input.role)) {
+      return { ok: false, error: 'Role inválida.' };
+    }
+    if (!(await isOwnerUser(user.id))) {
+      return { ok: false, error: 'Só o admin (owner) pode mudar o tipo do vendedor.' };
+    }
+    if (current.role === 'agency') {
+      const { count } = await c
+        .from('sellers')
+        .select('id', { count: 'exact', head: true })
+        .eq('agency_id', input.id);
+      if ((count ?? 0) > 0) {
+        return {
+          ok: false,
+          error: 'Esta agência tem vendedores vinculados — desvincule-os antes de mudar o tipo.',
+        };
+      }
+    }
+    patch.role = input.role;
+    if (input.role === 'agency') patch.agency_id = null;
+  }
   if (input.active !== undefined) patch.active = input.active;
   if (input.canOwe !== undefined) patch.can_owe = input.canOwe;
   if (input.canRequestPickup !== undefined) patch.can_request_pickup = input.canRequestPickup;
