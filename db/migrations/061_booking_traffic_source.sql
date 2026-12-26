@@ -1,0 +1,21 @@
+-- 061 — Origem de tráfego da reserva (pedido do dono, 26/dez)
+--
+-- "Quando entrar na reserva quero todos os detalhes... se sabe se veio de
+-- anúncio". Até aqui não havia rastro de anúncio por reserva; agora:
+--
+-- 1. `bookings.traffic_source text` — ex.: 'google-ads',
+--    'google-ads:<campanha>', 'meta-ads', 'utm:<source>/<campaign>'.
+-- 2. O middleware (src/middleware.ts) grava o cookie `nt_src` (30 dias,
+--    último clique vence) quando o visitante chega com gclid, fbclid ou
+--    utm_source; o checkout repassa o cookie pra RPC.
+-- 3. `create_booking_pending` ganhou `p_traffic_source text default null`
+--    (saneado e truncado em 120 chars). A assinatura antiga de 9 args foi
+--    DROPADA na mesma transação pra não criar overload ambíguo no
+--    PostgREST.
+--
+-- Exibição: card "Operação · equipe" no detalhe da reserva do hub
+-- (/vendedor/reservas/[code], staff) — Venda (manual × link /v/ × site
+-- direto), Anúncio, Cupom, Sinal e pagamentos com método/canal.
+--
+-- Aplicada via MCP em 26/12/2026 (booking_traffic_source). Corpo integral
+-- da RPC na migration aplicada. Este arquivo é documentação.

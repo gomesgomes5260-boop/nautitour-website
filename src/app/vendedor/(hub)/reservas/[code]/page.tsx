@@ -30,6 +30,23 @@ const METHOD_LABEL: Record<string, string> = {
   debit_card: 'Cartão de débito',
 };
 
+// Origem SIMPLIFICADA (pedido do dono 26/dez: "google, meta, whats,
+// site..."). traffic_source vem do cookie nt_src (middleware, desde 26/12).
+function simpleTraffic(src: string | null): string | null {
+  if (!src) return null;
+  if (src.startsWith('google-ads')) return 'Google';
+  if (src === 'meta-ads') return 'Meta';
+  if (src.startsWith('utm:')) {
+    const name = src.slice(4).split('/')[0].toLowerCase();
+    if (name.includes('whats')) return 'Whats';
+    if (name.includes('instagram') || name.includes('facebook') || name === 'meta')
+      return 'Meta';
+    if (name.includes('google')) return 'Google';
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  }
+  return src;
+}
+
 const STATUS_LABEL: Record<string, string> = {
   confirmed: 'Confirmada',
   completed: 'Embarcada',
@@ -49,8 +66,10 @@ export default async function VendedorReservaDetailPage({
       id, booking_code, status, passenger_count, total_cents, amount_paid_cents,
       manual_payment_method, needs_pickup, pickup_address, pickup_room, notes,
       checked_in_at, created_at, customer_id,
+      expires_at, traffic_source, coupon_code, discount_cents,
       schedule:tour_schedules ( departure_at, pier:embarkation_piers ( name, address ) ),
       tour:tours ( name, duration_minutes ),
+      seller:sellers ( full_name, ref_code ),
       passengers:booking_passengers ( full_name, is_child, is_free, is_placeholder )
       `;
 
@@ -83,12 +102,19 @@ export default async function VendedorReservaDetailPage({
   // Pago × falta consolidado (sinal + cobranças pagas) pro bloco de
   // operação do staff. payments não é legível pelo client do vendedor,
   // então vem do admin client — só quando é staff olhando.
-  let staffPayments: { amount_cents: number; status: string }[] = [];
+  let staffPayments: {
+    amount_cents: number;
+    status: string;
+    payment_method: string | null;
+    pagarme_charge_id: string | null;
+    paid_at: string | null;
+  }[] = [];
   if (isStaff) {
     const { data: payRows } = await createAdminClient()
       .from('payments')
-      .select('amount_cents, status')
-      .eq('booking_id', (booking as { id: string }).id);
+      .select('amount_cents, status, payment_method, pagarme_charge_id, paid_at')
+      .eq('booking_id', (booking as { id: string }).id)
+      .order('created_at');
     staffPayments = payRows ?? [];
   }
 
@@ -108,6 +134,14 @@ export default async function VendedorReservaDetailPage({
     checked_in_at: string | null;
     created_at: string;
     customer_id: string | null;
+    expires_at: string | null;
+    traffic_source: string | null;
+    coupon_code: string | null;
+    discount_cents: number | null;
+    seller:
+      | { full_name: string; ref_code: string | null }
+      | { full_name: string; ref_code: string | null }[]
+      | null;
     schedule:
       | { departure_at: string; pier: PierJoined | PierJoined[] | null }
       | { departure_at: string; pier: PierJoined | PierJoined[] | null }[]
@@ -200,9 +234,9 @@ export default async function VendedorReservaDetailPage({
       )}
 
       {/* Bloco de operação — só admin/operador (vendedor comum não vê):
-          registrar pagamento do restante na loja + embarque concluído. */}
+          registrar pagamento na loja, embarque concluído e a ORIGEM
+          completa da venda (link /v/, anúncio, cupom, métodos pagos). */}
       {isStaff &&
-        !isDead &&
         (() => {
           const pay = paymentSummary({
             totalCents: b.total_cents,
@@ -212,34 +246,87 @@ export default async function VendedorReservaDetailPage({
           const canPay =
             pay.dueCents > 0 && (b.status === 'confirmed' || b.status === 'completed');
           const canBoard = b.status === 'confirmed' && !b.checked_in_at;
-          if (!canPay && !canBoard && pay.dueCents === 0 && b.status !== 'confirmed')
-            return null;
+          const sellerJ = Array.isArray(b.seller) ? b.seller[0] : b.seller;
+          // Origem numa linha só, simplificada: anúncio (Google/Meta/...),
+          // vendedor (manual = sem soft-hold; link /v/ = site + seller) e
+          // fallback Site.
+          const origem: string[] = [];
+          const ads = simpleTraffic(b.traffic_source);
+          if (ads) origem.push(ads);
+          if (sellerJ) {
+            const nome = sellerJ.full_name.split(' ')[0];
+            origem.push(b.expires_at ? `link de ${nome}` : `vendedor ${nome} (manual)`);
+          }
+          if (origem.length === 0) origem.push('Site');
+          const paidRows = staffPayments.filter((p) => p.status === 'paid');
           return (
             <div className="rounded-2xl border border-[var(--color-charcoal-100)] bg-white p-6 space-y-3">
               <h2 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--color-charcoal-500)]">
                 Operação · equipe
               </h2>
-              <p
-                className={`text-sm font-semibold ${
-                  pay.dueCents > 0 ? 'text-amber-800' : 'text-emerald-700'
-                }`}
-              >
-                {pay.dueCents > 0
-                  ? `💰 ${PRICE.format(pay.paidCents / 100)} pago · falta ${PRICE.format(pay.dueCents / 100)}`
-                  : '✅ Pagamento completo'}
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                {canPay && (
-                  <RegisterStorePaymentButton
-                    bookingCode={b.booking_code}
-                    dueCents={pay.dueCents}
-                  />
+              {!isDead && (
+                <>
+                  <p
+                    className={`text-sm font-semibold ${
+                      pay.dueCents > 0 ? 'text-amber-800' : 'text-emerald-700'
+                    }`}
+                  >
+                    {pay.dueCents > 0
+                      ? `💰 ${PRICE.format(pay.paidCents / 100)} pago · falta ${PRICE.format(pay.dueCents / 100)}`
+                      : '✅ Pagamento completo'}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {canPay && (
+                      <RegisterStorePaymentButton
+                        bookingCode={b.booking_code}
+                        dueCents={pay.dueCents}
+                      />
+                    )}
+                    {canBoard && <MarkBoardedButton bookingCode={b.booking_code} />}
+                    {!canBoard && b.checked_in_at && (
+                      <span className="text-xs font-semibold text-emerald-700">
+                        ✅ Embarque realizado
+                      </span>
+                    )}
+                  </div>
+                </>
+              )}
+
+              <div className="space-y-1 border-t border-black/5 pt-3 text-xs text-[var(--color-charcoal-600)]">
+                <p>
+                  <span className="font-semibold text-[var(--color-charcoal-900)]">Origem:</span>{' '}
+                  {origem.join(' · ')}
+                </p>
+                {b.coupon_code && (
+                  <p>
+                    <span className="font-semibold text-[var(--color-charcoal-900)]">Cupom:</span>{' '}
+                    {b.coupon_code}
+                    {b.discount_cents ? ` (−${PRICE.format(b.discount_cents / 100)})` : ''}
+                  </p>
                 )}
-                {canBoard && <MarkBoardedButton bookingCode={b.booking_code} />}
-                {!canBoard && b.checked_in_at && (
-                  <span className="text-xs font-semibold text-emerald-700">
-                    ✅ Embarque realizado
-                  </span>
+                {b.amount_paid_cents > 0 && (
+                  <p>
+                    <span className="font-semibold text-[var(--color-charcoal-900)]">
+                      Sinal com o vendedor:
+                    </span>{' '}
+                    {PRICE.format(b.amount_paid_cents / 100)}
+                    {b.manual_payment_method
+                      ? ` · ${METHOD_LABEL[b.manual_payment_method] ?? b.manual_payment_method}`
+                      : ''}
+                  </p>
+                )}
+                {paidRows.map((p, i) => (
+                  <p key={i}>
+                    <span className="font-semibold text-[var(--color-charcoal-900)]">
+                      Pagamento:
+                    </span>{' '}
+                    {PRICE.format(p.amount_cents / 100)} ·{' '}
+                    {METHOD_LABEL[p.payment_method ?? ''] ?? p.payment_method ?? '—'}
+                    {p.pagarme_charge_id ? ' (Pagar.me)' : ' (na loja)'}
+                  </p>
+                ))}
+                {paidRows.length === 0 && b.amount_paid_cents === 0 && (
+                  <p className="text-[#8A8A8A]">Nenhum pagamento registrado.</p>
                 )}
               </div>
             </div>

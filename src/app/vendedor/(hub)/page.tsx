@@ -10,6 +10,7 @@ import {
   ClipboardCheck,
   UserCog,
   HandCoins,
+  ClipboardList,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -323,6 +324,14 @@ export default async function VendedorInicioPage() {
                 Passageiros
               </p>
               <p className="text-[11px] text-[#8A8A8A] mt-0.5">planilha das saídas de hoje</p>
+            </Link>
+
+            <Link href="/vendedor/reservas-gerais" className="rounded-[28px] bg-white p-5 block">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0B3135]/10">
+                <ClipboardList size={17} className="text-[#0B3135]" />
+              </span>
+              <p className="mt-3 text-sm font-bold tracking-tight text-[#141414]">Reservas</p>
+              <p className="text-[11px] text-[#8A8A8A] mt-0.5">todas, com busca e filtros</p>
             </Link>
 
             <Link href="/vendedor/equipe" className="rounded-[28px] bg-white p-5 block">
