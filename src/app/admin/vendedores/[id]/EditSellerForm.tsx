@@ -46,6 +46,7 @@ export default function EditSellerForm({
   const [ok, setOk] = useState<string | null>(null);
 
   const [fullName, setFullName] = useState(seller.full_name);
+  const [role, setRole] = useState<'agency' | 'seller'>(seller.role);
   const [phone, setPhone] = useState(seller.phone ?? '');
   const [agencyId, setAgencyId] = useState(seller.agency_id ?? '');
   const [netoBRL, setNetoBRL] = useState(
@@ -71,6 +72,8 @@ export default function EditSellerForm({
         refCode: refCode.trim() ? refCode : undefined,
         canOwe,
         canRequestPickup,
+        // Role só vai quando o owner mudou (operador nem vê o seletor).
+        role: isOwner && role !== seller.role ? role : undefined,
       });
       if (!res.ok) {
         setErr(res.error);
@@ -122,6 +125,24 @@ export default function EditSellerForm({
             className={inputClass}
           />
         </div>
+        {isOwner && (
+          <div>
+            <label className={labelClass}>Tipo (role)</label>
+            <select
+              value={role}
+              onChange={(e) => setRole(e.target.value as 'agency' | 'seller')}
+              className={inputClass}
+            >
+              <option value="seller">Vendedor</option>
+              <option value="agency">Agência</option>
+            </select>
+            <p className="text-[11px] text-[var(--color-charcoal-400)] mt-1">
+              Agência enxerga as vendas dos vendedores vinculados a ela. Só o
+              admin muda o tipo; agência com vendedores vinculados não vira
+              vendedor.
+            </p>
+          </div>
+        )}
         {seller.role === 'seller' && (
           <div>
             <label className={labelClass}>Agência</label>
