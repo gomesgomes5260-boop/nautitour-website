@@ -6,29 +6,32 @@ export const metadata = {
   alternates: { canonical: '/politica-de-cancelamento' },
 };
 
-// TODO: confirmar prazos e percentuais com a equipe da Nautitour
+// Regra definida pelo dono em 26/12/2026: reembolso só com 24h+ de
+// antecedência; depois do passeio, nunca — exceto cancelamento nosso.
 export default function CancelamentoPage() {
   return (
     <ContentPage
       title="Política de Cancelamento"
-      intro="Última atualização: maio/2026. Esta política é preliminar; os prazos e percentuais devem ser confirmados pela equipe da Nautitour."
+      intro="Última atualização: dezembro/2026."
     >
       <h2 className="text-2xl font-bold text-gray-800 mt-8 mb-2">1. Cancelamento pelo cliente</h2>
       <ul className="list-disc list-inside space-y-1">
-        <li>Até 48h antes da saída: 100% de reembolso</li>
-        <li>Entre 48h e 24h antes: 50% de reembolso</li>
-        <li>Menos de 24h antes ou no-show: sem reembolso</li>
+        <li>Até 24 horas antes da saída: reembolso integral (100%)</li>
+        <li>Menos de 24 horas antes ou no-show: sem reembolso</li>
+        <li>Após a realização do passeio: não há reembolso em nenhuma hipótese</li>
       </ul>
       <p className="mt-2">
         O reembolso é feito pelo mesmo meio do pagamento e pode levar até 7
         dias úteis para refletir.
       </p>
 
-      <h2 className="text-2xl font-bold text-gray-800 mt-8 mb-2">2. Cancelamento por condições climáticas</h2>
+      <h2 className="text-2xl font-bold text-gray-800 mt-8 mb-2">2. Cancelamento pela Nautitour</h2>
       <p>
-        Em caso de cancelamento por motivos de segurança (mar agitado, alerta
-        meteorológico, exigência da Marinha), oferecemos: (a) remarcação para
-        outra data sem custo, ou (b) reembolso integral.
+        Quando a saída é cancelada por nós — por motivos de segurança (mar
+        agitado, alerta meteorológico, exigência da Marinha) ou operacionais —
+        oferecemos: (a) remarcação para outra data sem custo, ou (b) reembolso
+        integral. Nesse caso o reembolso vale mesmo que o pedido seja feito
+        após a data original do passeio.
       </p>
 
       <h2 className="text-2xl font-bold text-gray-800 mt-8 mb-2">3. Como cancelar</h2>

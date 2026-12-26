@@ -60,7 +60,7 @@ export default async function MinhasReservasPage() {
 
   if (error) throw error;
 
-  // Para cada booking, determinar se cliente pode cancelar inline (48h cutoff)
+  // Para cada booking, determinar se cliente pode cancelar inline (24h cutoff)
   // e se há payment pago (pra aviso no modal).
   function canCancelClientSide(
     status: string,
@@ -69,7 +69,7 @@ export default async function MinhasReservasPage() {
     if (status !== 'confirmed' && status !== 'pending_payment') return false;
     if (!departureAt) return false;
     const hoursUntil = (new Date(departureAt).getTime() - Date.now()) / 3600000;
-    return hoursUntil >= 48;
+    return hoursUntil >= 24;
   }
 
   // Bulk-fetch payment status (paid) pra avisar do refund manual

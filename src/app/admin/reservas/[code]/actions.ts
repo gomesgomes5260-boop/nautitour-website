@@ -71,10 +71,49 @@ export async function attemptRefundAction(
   // Carrega payment 'paid' mais recente desse booking
   const { data: booking } = await admin
     .from('bookings')
-    .select('id, status')
+    .select('id, status, schedule:tour_schedules ( departure_at, status )')
     .eq('booking_code', bookingCode)
     .maybeSingle();
   if (!booking) return { ok: false, error: 'Reserva não encontrada' };
+
+  // Regra do dono (26/dez): reembolso só com 24h+ de antecedência da saída;
+  // depois do passeio, nunca. Exceção única: a saída foi cancelada POR NÓS
+  // (status atual cancelled, ou evento schedule_changed → cancelled no
+  // histórico da reserva — a saída pode ter sido reaberta depois).
+  const schedRaw = (booking as unknown as {
+    schedule:
+      | { departure_at: string | null; status: string | null }
+      | { departure_at: string | null; status: string | null }[]
+      | null;
+  }).schedule;
+  const sched = Array.isArray(schedRaw) ? schedRaw[0] : schedRaw;
+  if (sched?.departure_at) {
+    const hoursUntil =
+      (new Date(sched.departure_at).getTime() - Date.now()) / 3_600_000;
+    if (hoursUntil < 24) {
+      let ourCancellation = sched.status === 'cancelled';
+      if (!ourCancellation) {
+        const { data: ev } = await admin
+          .from('booking_events')
+          .select('id')
+          .eq('booking_id', booking.id)
+          .eq('kind', 'schedule_changed')
+          .eq('payload->status->>new', 'cancelled')
+          .limit(1)
+          .maybeSingle();
+        ourCancellation = !!ev;
+      }
+      if (!ourCancellation) {
+        return {
+          ok: false,
+          error:
+            hoursUntil < 0
+              ? 'Reembolso bloqueado: o passeio já aconteceu. A exceção é só quando a saída foi cancelada pela Nautitour.'
+              : 'Reembolso bloqueado: faltam menos de 24h pra saída (política de cancelamento). A exceção é só quando a saída foi cancelada pela Nautitour.',
+        };
+      }
+    }
+  }
 
   const { data: payment } = await admin
     .from('payments')

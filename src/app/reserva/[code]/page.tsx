@@ -141,7 +141,7 @@ export default async function ReservaPage({
   const status = STATUS_LABEL[b.status] ?? { label: b.status, tone: 'blue' as const };
 
   // Cancelar pelo cliente: precisa auth user logado = dono do booking,
-  // status confirmed/pending_payment, departure_at > now + 48h.
+  // status confirmed/pending_payment, departure_at > now + 24h (regra 26/dez).
   const supabaseAuth = await createClient();
   const {
     data: { user: authUser },
@@ -153,8 +153,8 @@ export default async function ReservaPage({
   const cancellableStatus = b.status === 'confirmed' || b.status === 'pending_payment';
   const departureMs = schedule?.departure_at ? new Date(schedule.departure_at).getTime() : null;
   const hoursUntil = departureMs ? (departureMs - Date.now()) / (1000 * 60 * 60) : null;
-  const within48 = hoursUntil !== null && hoursUntil >= 48;
-  const canCancel = isOwner && cancellableStatus && within48;
+  const within24 = hoursUntil !== null && hoursUntil >= 24;
+  const canCancel = isOwner && cancellableStatus && within24;
 
   // Payment paid? (pra avisar do refund manual no modal)
   let hasPaidPayment = false;
@@ -340,7 +340,7 @@ export default async function ReservaPage({
           {canCancel && (
             <div className="mt-8 pt-6 border-t border-[var(--color-charcoal-100)] flex items-center justify-between gap-3 flex-wrap">
               <p className="text-xs text-[var(--color-charcoal-500)]">
-                Cancelar até 48h antes da saída.{' '}
+                Cancelar até 24h antes da saída.{' '}
                 {hoursUntil !== null && (
                   <span>
                     Faltam{' '}
@@ -358,9 +358,9 @@ export default async function ReservaPage({
             </div>
           )}
 
-          {isOwner && cancellableStatus && !within48 && (
+          {isOwner && cancellableStatus && !within24 && (
             <p className="mt-8 pt-6 border-t border-[var(--color-charcoal-100)] text-xs text-[var(--color-charcoal-500)]">
-              Cancelar pelo site só é possível até 48h antes da saída. Pra
+              Cancelar pelo site só é possível até 24h antes da saída. Pra
               cancelar agora, fale com a gente pelo WhatsApp informando o código{' '}
               <strong className="text-[var(--color-charcoal-900)]">{b.booking_code}</strong>.
             </p>
