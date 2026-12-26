@@ -91,8 +91,8 @@ export default function TermosDeUsoPage() {
         >
           Política de Cancelamento
         </a>{' '}
-        para prazos e percentuais aplicáveis. O cancelamento até 48 horas antes
-        da saída pode ser feito pelo próprio cliente em sua conta.
+        para prazos aplicáveis. O cancelamento até 24 horas antes da saída
+        pode ser feito pelo próprio cliente em sua conta.
       </p>
 
       <h2 className="text-2xl font-bold text-gray-800 mt-8 mb-2">

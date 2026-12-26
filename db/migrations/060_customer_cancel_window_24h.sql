@@ -1,0 +1,17 @@
+-- 060 — Janela de cancelamento do cliente: 48h → 24h (regra do dono, 26/dez)
+--
+-- Regra completa definida pelo Gabriel em 26/12/2026:
+--   1. Reembolso só pode ser pedido com pelo menos 24 HORAS de antecedência
+--      da saída (antes a RPC exigia 48h).
+--   2. Depois do passeio, reembolso NUNCA.
+--   3. Única exceção: quando o cancelamento foi NOSSO (clima/equipe cancelou
+--      a saída) — o cliente recebe de volta mesmo depois da data. Essa
+--      exceção é aplicada no estorno do painel admin (attemptRefundAction,
+--      que checa schedule.status='cancelled' ou booking_event
+--      schedule_changed → cancelled), não nesta RPC.
+--
+-- Esta migration só altera o cutoff de customer_cancel_booking de 48 pra 24
+-- e a mensagem de erro correspondente. Corpo integral da função na migration
+-- aplicada via MCP (customer_cancel_window_24h).
+--
+-- Aplicada via MCP em 26/12/2026. Este arquivo é documentação.

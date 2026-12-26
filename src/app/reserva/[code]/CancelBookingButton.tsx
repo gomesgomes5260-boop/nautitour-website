@@ -78,7 +78,7 @@ export default function CancelBookingButton({
               </div>
             )}
             <p className="text-xs text-[var(--color-charcoal-500)] mt-3">
-              Cancelamento só é permitido até <strong>48 horas</strong> antes da
+              Cancelamento só é permitido até <strong>24 horas</strong> antes da
               saída. Mais perto disso, fale com a gente no WhatsApp.
             </p>
           </>
