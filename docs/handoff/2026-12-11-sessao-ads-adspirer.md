@@ -9,6 +9,27 @@ pendente, pra o próximo Claude continuar sem reler o histórico. Escrito em 11/
 
 ---
 
+## ⚡ Adendo — o que mudou depois de 11/dez (escrito 26/12/2026)
+
+- **Campanhas Google por atendente (22–24/dez, PRs #191/#192)**: o site ganhou destinos
+  `/api/wa?s=ads-thaina` e `/api/wa?s=ads-kaline` (mapa `ADS_TARGETS` em
+  `src/app/api/wa/route.ts`) — o clique cai direto no WhatsApp da atendente, contado em
+  `whatsapp_clicks`. A campanha da **Thainá** foi criada e está **LIGADA**
+  (ID `24662854065`, R$ 120/dia, conta Escuna `4882012999`). A da **Kaline** foi
+  autorizada pelo dono nos mesmos moldes ("mesmo valor, já liga") e ficou a cargo da
+  sessão de Ads — conferir se existe/está ativa antes de criar de novo.
+- **🚫 NUNCA mais bulk-delete em `whatsapp_clicks`**: com campanhas vivas medindo por lá,
+  limpeza em massa destrói a atribuição. Cliques de teste só individualmente e com certeza.
+- **Skill `google-ads-expert-escuna`** (`.claude/skills/` deste repo): carrega as regras
+  duras da conta — nunca deletar nada que exista; mudança/pausa em entidade existente só
+  com aprovação por item + justificativa; criar novo só com confirmação prévia.
+- **Preço da escuna mudou 26/12**: R$ 70 inteira / R$ 35 meia (6–10) / grátis até 5 anos.
+  Qualquer copy de anúncio que fale "R$ 60" está defasada — revisar antes de ligar/editar.
+- **Pendência nova**: o dono pediu display "de R$ 80 por R$ 70" riscado no site, mas o
+  pedido foi SEGURADO ("não mexa" via canal) — não implementar sem liberação dele.
+
+---
+
 ## 1. Contas e IDs que você vai usar o tempo todo
 
 | Sistema | ID | Observação |
