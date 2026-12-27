@@ -97,6 +97,7 @@ const ADS_NUMBER = '5522992467880';
 const ADS_TARGETS: Record<string, string> = {
   thaina: '5522997734466', // Thainá
   kaline: '5522999963664', // Kaline
+  patricia: '5522988052238', // Patrícia
 };
 
 function adsNumberFor(source: string): string {
