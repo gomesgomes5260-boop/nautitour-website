@@ -855,21 +855,27 @@ export type Database = {
         Row: {
           clicked_at: string
           id: string
+          ip_hash: string | null
           ref_code: string
           seller_id: string | null
+          visitor_id: string | null
         }
         ComputedFields: never
         Insert: {
           clicked_at?: string
           id?: string
+          ip_hash?: string | null
           ref_code: string
           seller_id?: string | null
+          visitor_id?: string | null
         }
         Update: {
           clicked_at?: string
           id?: string
+          ip_hash?: string | null
           ref_code?: string
           seller_id?: string | null
+          visitor_id?: string | null
         }
         Relationships: [
           {

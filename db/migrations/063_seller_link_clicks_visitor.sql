@@ -1,0 +1,15 @@
+-- 063 — Diferenciar quem clica nos links /v/ ("Código + IP", 28/dez)
+--
+-- Escolha do dono entre as opções apresentadas: código anônimo no
+-- navegador + IP embaralhado. Colunas novas em seller_link_clicks:
+--   visitor_id uuid — cookie nt_vid (1 ano, httpOnly, UUID aleatório);
+--     distingue aparelhos/retornos sem dado pessoal direto.
+--   ip_hash text — HMAC-SHA256 do IP com segredo do servidor
+--     (IP_HASH_SALT ou SUPABASE_SERVICE_ROLE_KEY), truncado em 16 hex.
+--     O IP puro NUNCA é armazenado.
+--
+-- LGPD: tratado como legítimo interesse (art. 7º, IX); seção nova em
+-- /politica-de-privacidade ("Medição de links de indicação"). Vale só
+-- pra cliques novos.
+--
+-- Aplicada via MCP em 28/12/2026. Este arquivo é documentação.
