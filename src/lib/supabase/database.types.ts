@@ -851,6 +851,36 @@ export type Database = {
         }
         Relationships: []
       }
+      seller_link_clicks: {
+        Row: {
+          clicked_at: string
+          id: string
+          ref_code: string
+          seller_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          clicked_at?: string
+          id?: string
+          ref_code: string
+          seller_id?: string | null
+        }
+        Update: {
+          clicked_at?: string
+          id?: string
+          ref_code?: string
+          seller_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "seller_link_clicks_seller_id_fkey"
+            columns: ["seller_id"]
+            isOneToOne: false
+            referencedRelation: "sellers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       seller_neto_requests: {
         Row: {
           created_at: string

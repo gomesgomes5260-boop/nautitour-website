@@ -1,0 +1,17 @@
+-- 062 — Contagem de acessos aos links de vendedor /v/<code>
+--
+-- Pedido do dono (28/dez): "métrica de quantas pessoas estão acessando o
+-- link do Cayo". A rota /v/[code] só gravava o cookie de atribuição; não
+-- havia registro de visita, então a contagem começa a valer a partir
+-- desta migration (nada retroativo).
+--
+-- Tabela seller_link_clicks: ref_code + seller_id + clicked_at (sem PII,
+-- mesmo espírito do whatsapp_clicks). RLS ligada SEM policies — só o
+-- service role escreve (rota /v/) e lê. Insert best-effort na rota, nunca
+-- bloqueia o redirect.
+--
+-- Consulta típica:
+--   select ref_code, count(*) from seller_link_clicks
+--   where clicked_at >= now() - interval '7 days' group by 1;
+--
+-- Aplicada via MCP em 28/12/2026. Este arquivo é documentação.
