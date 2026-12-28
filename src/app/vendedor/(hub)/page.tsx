@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import {
   Star,
   Wallet,
@@ -85,6 +86,11 @@ export default async function VendedorInicioPage() {
   // admin; aprovações só pro owner). Vendedor comum não vê os cards.
   const isStaff = user ? await isAdminUser(user.id) : false;
   const isOwner = isStaff && user ? await isOwnerUser(user.id) : false;
+  // Marinheiro (28/dez): hub só-scanner — o Início dele É o check-in.
+  if (!seller && !isStaff && user) {
+    const { isSailorUser } = await import('@/lib/admin');
+    if (await isSailorUser(user.id)) redirect('/vendedor/checkin');
+  }
   let pendingApprovals = 0;
   if (isOwner) {
     const { count } = await createAdminClient()

@@ -8,6 +8,7 @@ import { computeBookingStages } from '@/lib/booking-stages';
 import { paymentSummary } from '@/lib/payment-summary';
 import SendNamesLink from './SendNamesLink';
 import MarkBoardedButton from '@/app/admin/reservas/[code]/MarkBoardedButton';
+import UndoBoardingButton from '@/app/admin/reservas/[code]/UndoBoardingButton';
 import RegisterStorePaymentButton from '@/app/admin/reservas/[code]/RegisterStorePaymentButton';
 
 export const dynamic = 'force-dynamic';
@@ -246,6 +247,7 @@ export default async function VendedorReservaDetailPage({
           const canPay =
             pay.dueCents > 0 && (b.status === 'confirmed' || b.status === 'completed');
           const canBoard = b.status === 'confirmed' && !b.checked_in_at;
+          const canUndoBoard = b.status === 'completed';
           const sellerJ = Array.isArray(b.seller) ? b.seller[0] : b.seller;
           // Origem numa linha só, simplificada: anúncio (Google/Meta/...),
           // vendedor (manual = sem soft-hold; link /v/ = site + seller) e
@@ -288,6 +290,7 @@ export default async function VendedorReservaDetailPage({
                         ✅ Embarque realizado
                       </span>
                     )}
+                    {canUndoBoard && <UndoBoardingButton bookingCode={b.booking_code} />}
                   </div>
                 </>
               )}

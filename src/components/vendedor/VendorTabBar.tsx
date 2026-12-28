@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Home, BarChart3, Plus, Wallet, User } from 'lucide-react';
+import { Home, BarChart3, Plus, Wallet, User, ScanLine } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 /**
@@ -45,7 +45,7 @@ const TABS: Tab[] = [
   },
 ];
 
-export default function VendorTabBar() {
+export default function VendorTabBar({ sailorOnly = false }: { sailorOnly?: boolean }) {
   const pathname = usePathname() ?? '/vendedor';
 
   const renderTab = ({ href, label, Icon, isActive }: Tab) => {
@@ -71,6 +71,16 @@ export default function VendorTabBar() {
       className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50"
     >
       <div className="flex items-center gap-1 rounded-full bg-white p-2 shadow-[0_10px_30px_rgba(20,20,20,0.10)]">
+        {sailorOnly ? (
+          // Marinheiro (28/dez): hub só-scanner — uma aba única de check-in.
+          renderTab({
+            href: '/vendedor/checkin',
+            label: 'Check-in',
+            Icon: ScanLine,
+            isActive: (p) => p.startsWith('/vendedor/checkin'),
+          })
+        ) : (
+          <>
         {renderTab(TABS[0])}
         {renderTab(TABS[1])}
         <Link
@@ -82,6 +92,8 @@ export default function VendorTabBar() {
         </Link>
         {renderTab(TABS[2])}
         {renderTab(TABS[3])}
+          </>
+        )}
       </div>
     </nav>
   );
