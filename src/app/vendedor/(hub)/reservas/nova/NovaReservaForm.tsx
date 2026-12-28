@@ -170,18 +170,19 @@ export default function NovaReservaForm({
   }, [totalCents, netoCents, selected, fullCount, childCount]);
 
   // Pré-preenche o sinal com a comissão enquanto o vendedor não digitar
-  // outro valor (staff começa em branco: pode lançar sem sinal).
-  useEffect(() => {
-    if (isStaff || paidTouched) return;
-    if (commissionCents == null) return;
-    setPaidBRL(commissionCents > 0 ? (commissionCents / 100).toFixed(2).replace('.', ',') : '');
-  }, [commissionCents, isStaff, paidTouched]);
+  // outro valor (staff começa em branco: pode lançar sem sinal). Valor
+  // DERIVADO, sem setState em effect (gotcha #7 — react-hooks).
+  const commissionBRL =
+    commissionCents != null && commissionCents > 0
+      ? (commissionCents / 100).toFixed(2).replace('.', ',')
+      : '';
+  const effectivePaidBRL = !isStaff && !paidTouched ? commissionBRL : paidBRL;
 
   function submit() {
     setErr(null);
     const amountPaidCents =
       cobranca === 'manual'
-        ? parseBRL(paidBRL)
+        ? parseBRL(effectivePaidBRL)
         : cobranca === 'loja_total'
           ? (totalCents ?? 0)
           : 0;
@@ -330,7 +331,7 @@ export default function NovaReservaForm({
     );
   }
 
-  const amountInHandCents = cobranca === 'manual' ? parseBRL(paidBRL) : 0;
+  const amountInHandCents = cobranca === 'manual' ? parseBRL(effectivePaidBRL) : 0;
   const canSubmit =
     !!scheduleId &&
     customerName.trim().length >= 3 &&
@@ -600,7 +601,7 @@ export default function NovaReservaForm({
                 </label>
                 <input
                   inputMode="decimal"
-                  value={paidBRL}
+                  value={effectivePaidBRL}
                   onChange={(e) => {
                     setPaidTouched(true);
                     setPaidBRL(e.target.value);
@@ -634,7 +635,7 @@ export default function NovaReservaForm({
                         Restante na loja:{' '}
                         <strong className="text-[var(--color-charcoal-900)]">
                           {PRICE.format(
-                            Math.max(0, totalCents - parseBRL(paidBRL)) / 100
+                            Math.max(0, totalCents - parseBRL(effectivePaidBRL)) / 100
                           )}
                         </strong>
                         .
@@ -644,10 +645,10 @@ export default function NovaReservaForm({
                 )}
                 {canOwe ? (
                   commissionCents != null &&
-                  parseBRL(paidBRL) > commissionCents && (
+                  parseBRL(effectivePaidBRL) > commissionCents && (
                     <p className="text-amber-700 font-semibold">
                       ⚠️ Acima da sua comissão: a diferença de{' '}
-                      {PRICE.format((parseBRL(paidBRL) - commissionCents) / 100)}{' '}
+                      {PRICE.format((parseBRL(effectivePaidBRL) - commissionCents) / 100)}{' '}
                       vira saldo devedor seu com a loja (aparece em Devedores).
                     </p>
                   )
