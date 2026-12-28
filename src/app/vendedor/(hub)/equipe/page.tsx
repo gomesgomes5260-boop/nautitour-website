@@ -3,6 +3,7 @@ import { ArrowLeft } from 'lucide-react';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { isOwnerUser } from '@/lib/admin';
+import { getSellerForUser } from '@/lib/staff';
 import EditSellerForm, {
   type SellerForEdit,
 } from '@/app/admin/vendedores/[id]/EditSellerForm';
@@ -23,6 +24,9 @@ export default async function EquipeHubPage() {
     data: { user },
   } = await supabase.auth.getUser();
   const isOwner = user ? await isOwnerUser(user.id) : false;
+  // Autorizar pickup (regra 28/dez): owner, ou operador ele próprio autorizado.
+  const mySeller = !isOwner && user ? await getSellerForUser(user.id) : null;
+  const canGrantPickup = isOwner || (mySeller?.can_request_pickup ?? false);
 
   const { data: sellers } = await admin
     .from('sellers')
@@ -103,6 +107,7 @@ export default async function EquipeHubPage() {
                   seller={s}
                   agencies={agencies.filter((a) => a.id !== s.id)}
                   isOwner={isOwner}
+                  canGrantPickup={canGrantPickup}
                   pendingNetoRequest={pendingBySeller.get(s.id) ?? null}
                 />
               </div>

@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { isOwnerUser } from '@/lib/admin';
+import { getSellerForUser } from '@/lib/staff';
 import { parseDateRange } from '@/lib/date-range';
 import AdminPrintButton from '@/components/AdminPrintButton';
 import XlsxDownloadButton from '@/components/XlsxDownloadButton';
@@ -75,6 +76,10 @@ export default async function AdminVendedorDetailPage({
     data: { user },
   } = await supabase.auth.getUser();
   const isOwner = user ? await isOwnerUser(user.id) : false;
+  // Autorizar pickup (regra 28/dez): owner, ou operador ele próprio
+  // autorizado (can_request_pickup no cadastro de vendedor dele).
+  const mySeller = !isOwner && user ? await getSellerForUser(user.id) : null;
+  const canGrantPickup = isOwner || (mySeller?.can_request_pickup ?? false);
 
   const { data: pendingReq } = await admin
     .from('seller_neto_requests')
@@ -111,6 +116,7 @@ export default async function AdminVendedorDetailPage({
           seller={seller as SellerForEdit}
           agencies={agencies ?? []}
           isOwner={isOwner}
+          canGrantPickup={canGrantPickup}
           pendingNetoRequest={
             pendingReq
               ? {

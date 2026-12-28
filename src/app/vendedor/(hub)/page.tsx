@@ -352,6 +352,14 @@ export default async function VendedorInicioPage() {
               <p className="text-[11px] text-[#8A8A8A] mt-0.5">pagar comissões da equipe</p>
             </Link>
 
+            <Link href="/vendedor/devedores" className="rounded-[28px] bg-white p-5 block">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#C8921B]/12">
+                <Wallet size={17} className="text-[#C8921B]" />
+              </span>
+              <p className="mt-3 text-sm font-bold tracking-tight text-[#141414]">Devedores</p>
+              <p className="text-[11px] text-[#8A8A8A] mt-0.5">saldo devedor dos vendedores</p>
+            </Link>
+
             {isOwner && (
               <Link
                 href="/vendedor/aprovacoes"

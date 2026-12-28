@@ -33,12 +33,21 @@ export default function NovaReservaForm({
   schedules,
   isStaff,
   canPickup,
+  netoCents = null,
+  canOwe = false,
+  isOwner = false,
 }: {
   schedules: ScheduleOption[];
   /** Equipe (admins): pode lançar sem sinal e "pago total na loja". */
   isStaff: boolean;
   /** Pega nas pousadas — o operador habilita por vendedor. */
   canPickup: boolean;
+  /** Neto do vendedor logado — pra pré-calcular a comissão (sinal). */
+  netoCents?: number | null;
+  /** Autorizado a ficar devendo: pode receber sinal acima da comissão. */
+  canOwe?: boolean;
+  /** Dono (owner): vê tudo, inclusive "Pago total na loja". */
+  isOwner?: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -62,15 +71,15 @@ export default function NovaReservaForm({
   const [qtdFree, setQtdFree] = useState('');
   const [method, setMethod] = useState<'pix' | 'cash' | 'credit_card' | 'debit_card'>('pix');
   const [paidBRL, setPaidBRL] = useState('');
-  // Pagamento misto (modos PIX): parte que o vendedor recebeu NA MÃO agora —
-  // o PIX/link cobra só o restante. O teto é a comissão do vendedor, a menos
-  // que o operador tenha liberado "pode ficar devendo" (sellers.can_owe).
-  const [cashBRL, setCashBRL] = useState('');
-  // Como cobrar: 'manual' (recebi na mão) | 'pix_now' (QR na tela) |
-  // 'pix_link' (enviar link pro cliente — vale 1h; 30 min se o passeio é hoje).
-  // Os dois últimos criam a
-  // reserva aguardando pagamento do TOTAL via Pagar.me.
-  const [cobranca, setCobranca] = useState<'manual' | 'pix_now' | 'pix_link'>('manual');
+  // O vendedor digitou o sinal na mão? Enquanto não, o campo acompanha a
+  // comissão calculada (regra do dono 28/dez: sinal = comissão).
+  const [paidTouched, setPaidTouched] = useState(false);
+  // Como cobrar (simplificado 28/dez): 'manual' (recebi na mão: o sinal é a
+  // SUA COMISSÃO; o resto o cliente paga na loja) | 'pix_now' | 'pix_link'
+  // (os dois cobram o VALOR TOTAL via Pagar.me — sem pagamento misto).
+  const [cobranca, setCobranca] = useState<
+    'manual' | 'loja_total' | 'pix_now' | 'pix_link'
+  >('manual');
   const [linkResult, setLinkResult] = useState<{ code: string; url: string } | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
   // QR do LINK de pagamento (a URL /p/CODIGO, não o PIX): o cliente escaneia
@@ -148,14 +157,48 @@ export default function NovaReservaForm({
   }
 
   const parseBRL = (v: string) => Math.round((Number(v.replace(',', '.')) || 0) * 100);
-  const cashCents = parseBRL(cashBRL);
-  const remainderCents =
-    totalCents != null ? Math.max(0, totalCents - cashCents) : null;
+
+  // Comissão do vendedor NESSA venda (mesma fórmula do payout):
+  // total − neto×inteiras − floor(neto/2)×meias. É o sinal que o vendedor
+  // de rua fica na mão; o resto o cliente paga na loja.
+  const commissionCents = useMemo(() => {
+    if (totalCents == null || netoCents == null || selected?.perSlot) return null;
+    return Math.max(
+      0,
+      totalCents - netoCents * fullCount - Math.floor(netoCents / 2) * childCount
+    );
+  }, [totalCents, netoCents, selected, fullCount, childCount]);
+
+  // Pré-preenche o sinal com a comissão enquanto o vendedor não digitar
+  // outro valor (staff começa em branco: pode lançar sem sinal). Valor
+  // DERIVADO, sem setState em effect (gotcha #7 — react-hooks).
+  const commissionBRL =
+    commissionCents != null && commissionCents > 0
+      ? (commissionCents / 100).toFixed(2).replace('.', ',')
+      : '';
+  const effectivePaidBRL = !isStaff && !paidTouched ? commissionBRL : paidBRL;
 
   function submit() {
     setErr(null);
     const amountPaidCents =
-      cobranca === 'manual' ? parseBRL(paidBRL) : cashCents;
+      cobranca === 'manual'
+        ? parseBRL(effectivePaidBRL)
+        : cobranca === 'loja_total'
+          ? (totalCents ?? 0)
+          : 0;
+    // Vendedor comum sem autorização: sinal na mão até a comissão.
+    if (
+      cobranca === 'manual' &&
+      !isStaff &&
+      !canOwe &&
+      commissionCents != null &&
+      amountPaidCents > commissionCents
+    ) {
+      setErr(
+        `O sinal na mão pode ir até a sua comissão (${PRICE.format(commissionCents / 100)}). Acima disso, só vendedores autorizados pelo operador.`
+      );
+      return;
+    }
     startTransition(async () => {
       const res = await createSellerBookingAction({
         scheduleId,
@@ -170,7 +213,7 @@ export default function NovaReservaForm({
         pickupAddress: needsPickup ? pickupAddress : null,
         pickupRoom: needsPickup ? pickupRoom : null,
         notes: notes || null,
-        chargeMode: cobranca === 'manual' ? 'manual' : 'pix',
+        chargeMode: cobranca === 'pix_now' || cobranca === 'pix_link' ? 'pix' : 'manual',
       });
       if (!res.ok) {
         setErr(res.error);
@@ -288,7 +331,7 @@ export default function NovaReservaForm({
     );
   }
 
-  const amountInHandCents = cobranca === 'manual' ? parseBRL(paidBRL) : cashCents;
+  const amountInHandCents = cobranca === 'manual' ? parseBRL(effectivePaidBRL) : 0;
   const canSubmit =
     !!scheduleId &&
     customerName.trim().length >= 3 &&
@@ -297,12 +340,15 @@ export default function NovaReservaForm({
     // Free não paga — precisa de pelo menos 1 pagante.
     fullCount + childCount > 0 &&
     (!selected || paxCount <= selected.seatsAvailable) &&
-    // Vendedor normal é obrigado a receber uma parte em mãos (sinal).
-    (isStaff || amountInHandCents > 0) &&
-    // Pagamento misto: precisa sobrar algo pro PIX cobrar.
-    !(cobranca !== 'manual' && totalCents != null && cashCents >= totalCents) &&
+    // Recebi na mão: vendedor normal registra o sinal (= comissão).
+    // Nos modos PIX o cliente paga o TOTAL — nada na mão.
+    (isStaff || cobranca !== 'manual' || amountInHandCents > 0) &&
+    // Pago total na loja: precisa do total calculado.
+    (cobranca !== 'loja_total' || totalCents != null) &&
     // PIX/link: antifraude da Stone exige o CPF do pagador.
-    (cobranca === 'manual' || customerCpf.replace(/\D/g, '').length === 11);
+    (cobranca === 'manual' ||
+      cobranca === 'loja_total' ||
+      customerCpf.replace(/\D/g, '').length === 11);
 
   return (
     <div className="rounded-2xl border border-[var(--color-charcoal-100)] bg-white p-6 space-y-6">
@@ -475,23 +521,40 @@ export default function NovaReservaForm({
 
       <div className="space-y-3">
         <label className={labelClass}>Como cobrar *</label>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div
+          className={`grid grid-cols-1 sm:grid-cols-2 gap-2 ${
+            isOwner || (isStaff && canOwe) ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
+          }`}
+        >
           {(
             [
               {
                 value: 'manual',
                 title: 'Recebi na mão',
-                sub: 'sinal/total em dinheiro, PIX ou cartão',
+                sub: isStaff
+                  ? 'registre o sinal recebido agora (ou 0 = paga na loja depois)'
+                  : 'você fica com a sua comissão de sinal; o resto o cliente paga na loja',
               },
+              // "Pago total na loja" é uma OPÇÃO de cobrança (pedido do dono
+              // 28/dez) — só admin e operadores autorizados (can_owe).
+              ...(isOwner || (isStaff && canOwe)
+                ? [
+                    {
+                      value: 'loja_total',
+                      title: 'Pago total na loja',
+                      sub: 'cliente pagou o valor cheio agora, na loja',
+                    } as const,
+                  ]
+                : []),
               {
                 value: 'pix_now',
                 title: 'PIX agora',
-                sub: 'QR na tela pro cliente pagar o total',
+                sub: 'QR na tela — o cliente paga o VALOR TOTAL',
               },
               {
                 value: 'pix_link',
                 title: 'Link de pagamento',
-                sub: 'envie pro cliente — vale 1h (30 min se é hoje)',
+                sub: 'cliente paga o VALOR TOTAL pelo link — vale 1h',
               },
             ] as const
           ).map((opt) => (
@@ -538,122 +601,115 @@ export default function NovaReservaForm({
                 </label>
                 <input
                   inputMode="decimal"
-                  value={paidBRL}
-                  onChange={(e) => setPaidBRL(e.target.value)}
+                  value={effectivePaidBRL}
+                  onChange={(e) => {
+                    setPaidTouched(true);
+                    setPaidBRL(e.target.value);
+                  }}
                   className={inputClass}
                   placeholder="0,00"
                 />
               </div>
             </div>
             {isStaff ? (
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() =>
-                    totalCents != null &&
-                    setPaidBRL((totalCents / 100).toFixed(2).replace('.', ','))
-                  }
-                  disabled={totalCents == null}
-                  className="rounded-full border border-[var(--color-charcoal-200)] px-3 py-1.5 text-xs font-semibold text-[var(--color-charcoal-700)] hover:border-[var(--color-charcoal-400)] disabled:opacity-50"
-                >
-                  Pago total na loja
-                </button>
-                <span className="text-xs text-[var(--color-charcoal-500)]">
-                  Sinal 0 = cliente paga tudo na loja/embarque.
-                </span>
-              </div>
-            ) : (
               <p className="text-xs text-[var(--color-charcoal-500)] leading-relaxed">
-                Você precisa <strong>receber uma parte em mãos</strong> (até a
-                sua comissão; acima só com autorização do operador). O restante
-                o cliente paga na loja.
-                {totalCents != null && parseBRL(paidBRL) > 0 && (
-                  <>
-                    {' '}
-                    Restante na loja:{' '}
-                    <strong className="text-[var(--color-charcoal-900)]">
-                      {PRICE.format(Math.max(0, totalCents - parseBRL(paidBRL)) / 100)}
-                    </strong>
-                  </>
+                Sinal <strong>0 ou vazio</strong> = o cliente paga tudo na
+                loja/embarque depois.
+                {(isOwner || canOwe) && (
+                  <> Recebeu o valor cheio agora? Use a opção{' '}
+                  <strong>&quot;Pago total na loja&quot;</strong> ali em cima.</>
                 )}
               </p>
+            ) : (
+              <div className="space-y-1.5 text-xs text-[var(--color-charcoal-500)] leading-relaxed">
+                {commissionCents != null && (
+                  <p>
+                    Sua comissão nessa venda:{' '}
+                    <strong className="text-[var(--color-charcoal-900)]">
+                      {PRICE.format(commissionCents / 100)}
+                    </strong>{' '}
+                    — é o sinal que fica com você.
+                    {totalCents != null && (
+                      <>
+                        {' '}
+                        Restante na loja:{' '}
+                        <strong className="text-[var(--color-charcoal-900)]">
+                          {PRICE.format(
+                            Math.max(0, totalCents - parseBRL(effectivePaidBRL)) / 100
+                          )}
+                        </strong>
+                        .
+                      </>
+                    )}
+                  </p>
+                )}
+                {canOwe ? (
+                  commissionCents != null &&
+                  parseBRL(effectivePaidBRL) > commissionCents && (
+                    <p className="text-amber-700 font-semibold">
+                      ⚠️ Acima da sua comissão: a diferença de{' '}
+                      {PRICE.format((parseBRL(effectivePaidBRL) - commissionCents) / 100)}{' '}
+                      vira saldo devedor seu com a loja (aparece em Devedores).
+                    </p>
+                  )
+                ) : (
+                  <p>
+                    O sinal pode ir <strong>até a sua comissão</strong>; acima
+                    disso, só vendedores autorizados pelo operador.
+                  </p>
+                )}
+              </div>
             )}
           </div>
-        ) : (
+        ) : cobranca === 'loja_total' ? (
           <div className="space-y-3">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className={labelClass}>
-                  Recebido na mão agora (R$){isStaff ? ' — opcional' : ' *'}
-                </label>
-                <input
-                  inputMode="decimal"
-                  value={cashBRL}
-                  onChange={(e) => setCashBRL(e.target.value)}
+                <label className={labelClass}>Forma de pagamento</label>
+                <select
+                  value={method}
+                  onChange={(e) => setMethod(e.target.value as typeof method)}
                   className={inputClass}
-                  placeholder="0,00"
-                />
+                >
+                  <option value="pix">PIX</option>
+                  <option value="cash">Dinheiro</option>
+                  <option value="credit_card">Cartão de crédito</option>
+                  <option value="debit_card">Cartão de débito</option>
+                </select>
               </div>
-              {cashCents > 0 && (
-                <div>
-                  <label className={labelClass}>Como recebeu essa parte</label>
-                  <select
-                    value={method}
-                    onChange={(e) => setMethod(e.target.value as typeof method)}
-                    className={inputClass}
-                  >
-                    <option value="pix">PIX</option>
-                    <option value="cash">Dinheiro</option>
-                    <option value="credit_card">Cartão de crédito</option>
-                    <option value="debit_card">Cartão de débito</option>
-                  </select>
-                </div>
-              )}
             </div>
-            {cashCents > 0 && remainderCents != null && (
-              <p className="text-xs font-semibold text-[var(--color-charcoal-700)]">
-                O PIX vai cobrar o restante:{' '}
-                <strong className="text-[var(--color-charcoal-900)]">
-                  {PRICE.format(remainderCents / 100)}
-                </strong>{' '}
-                <span className="font-normal text-[var(--color-charcoal-500)]">
-                  (total {PRICE.format((totalCents as number) / 100)} −{' '}
-                  {PRICE.format(cashCents / 100)} na mão)
-                </span>
-              </p>
-            )}
-            {cashCents > 0 && remainderCents === 0 && (
-              <p className="text-xs text-[var(--color-red-700)]">
-                O valor na mão cobre o total — não sobra nada pro PIX. Use
-                &quot;Recebi na mão&quot;.
-              </p>
-            )}
             <p className="text-xs text-[var(--color-charcoal-500)] leading-relaxed">
-              O cliente paga {cashCents > 0 ? 'o restante' : 'o valor total'}{' '}
-              via PIX (Pagar.me). A reserva fica aguardando por{' '}
-              <strong>1 hora</strong> (30 min quando o passeio é hoje) — se
-              ninguém pagar, ela expira sozinha e
-              as vagas voltam. Pagou, confirmou: comissão garantida no
-              embarque.
-              {cashCents > 0 && (
-                <>
-                  {' '}
-                  A parte na mão pode ir até a sua <strong>comissão</strong>;
-                  acima disso, só vendedores autorizados pelo operador.
-                </>
-              )}
+              A reserva entra como{' '}
+              <strong className="text-[var(--color-charcoal-900)]">
+                paga integral
+                {totalCents != null ? ` (${PRICE.format(totalCents / 100)})` : ''}
+              </strong>{' '}
+              — nada fica pendente na loja.
             </p>
           </div>
+        ) : (
+          <p className="text-xs text-[var(--color-charcoal-500)] leading-relaxed">
+            O cliente paga o{' '}
+            <strong className="text-[var(--color-charcoal-900)]">
+              valor total
+              {totalCents != null ? ` (${PRICE.format(totalCents / 100)})` : ''}
+            </strong>{' '}
+            via PIX (Pagar.me) — sem parte na mão. A reserva fica aguardando
+            por <strong>1 hora</strong> (30 min quando o passeio é hoje); se
+            ninguém pagar, ela expira sozinha e as vagas voltam. Pagou,
+            confirmou: sua comissão fica garantida no embarque.
+          </p>
         )}
       </div>
 
       <div>
-        {/* Pega nas pousadas: desabilitada por padrão — o operador habilita
-            vendedor a vendedor (sellers.can_request_pickup, migration 055). */}
-        {!isStaff && !canPickup ? (
+        {/* Pega nas pousadas (regra 28/dez): SÓ admin e autorizados
+            (can_request_pickup) — pra quem não é, o checkbox nem aparece,
+            inclusive operador não autorizado. */}
+        {!canPickup ? (
           <p className="text-[11px] text-[var(--color-charcoal-400)]">
             Pega/transfer nas pousadas: não habilitada pra sua conta — fale com
-            o operador se precisar.
+            o administrador se precisar.
           </p>
         ) : (
           <label className="flex items-center gap-2 text-sm text-[var(--color-charcoal-900)]">

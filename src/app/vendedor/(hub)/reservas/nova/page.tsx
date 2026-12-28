@@ -1,5 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
-import { isAdminUser } from '@/lib/admin';
+import { isAdminUser, isOwnerUser } from '@/lib/admin';
 import { getSellerForUser } from '@/lib/staff';
 import NovaReservaForm, { type ScheduleOption } from './NovaReservaForm';
 
@@ -13,11 +13,14 @@ export default async function NovaReservaPage() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const [isStaff, seller] = await Promise.all([
+  const [isStaff, isOwner, seller] = await Promise.all([
     user ? isAdminUser(user.id) : Promise.resolve(false),
+    user ? isOwnerUser(user.id) : Promise.resolve(false),
     user ? getSellerForUser(user.id) : Promise.resolve(null),
   ]);
-  const canPickup = seller?.can_request_pickup ?? false;
+  // Pickup (regra 28/dez): só admin e autorizados — operador não
+  // autorizado também fica de fora (o checkbox nem aparece).
+  const canPickup = isOwner || (seller?.can_request_pickup ?? false);
 
   // Saídas abertas dos próximos 60 dias (leitura pública via RLS).
   const until = new Date(Date.now() + 60 * 24 * 3600_000).toISOString();
@@ -75,7 +78,14 @@ export default async function NovaReservaPage() {
           sua comissão, paga após o embarque.
         </p>
       </div>
-      <NovaReservaForm schedules={options} isStaff={isStaff} canPickup={canPickup} />
+      <NovaReservaForm
+        schedules={options}
+        isStaff={isStaff}
+        canPickup={canPickup}
+        netoCents={seller?.neto_value_cents ?? null}
+        canOwe={seller?.can_owe ?? false}
+        isOwner={isOwner}
+      />
     </div>
   );
 }
