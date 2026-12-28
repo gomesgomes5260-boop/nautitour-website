@@ -84,6 +84,7 @@ export default async function NovaReservaPage() {
         canPickup={canPickup}
         netoCents={seller?.neto_value_cents ?? null}
         canOwe={seller?.can_owe ?? false}
+        isOwner={isOwner}
       />
     </div>
   );

@@ -292,7 +292,28 @@ export async function updateSellerAction(input: {
   }
   if (input.active !== undefined) patch.active = input.active;
   if (input.canOwe !== undefined) patch.can_owe = input.canOwe;
-  if (input.canRequestPickup !== undefined) patch.can_request_pickup = input.canRequestPickup;
+  // Pega/pickup (regra do dono 28/dez): o owner autoriza, e um operador
+  // AUTORIZADO (can_request_pickup no próprio cadastro de vendedor) pode
+  // autorizar outros. Operador não autorizado não mexe nessa chave.
+  if (input.canRequestPickup !== undefined) {
+    let canGrant = await isOwnerUser(user.id);
+    if (!canGrant) {
+      const { data: mySeller } = await c
+        .from('sellers')
+        .select('can_request_pickup')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      canGrant = mySeller?.can_request_pickup === true;
+    }
+    if (!canGrant) {
+      return {
+        ok: false,
+        error:
+          'Só o admin ou um operador autorizado a pickup pode autorizar outros vendedores.',
+      };
+    }
+    patch.can_request_pickup = input.canRequestPickup;
+  }
   if (input.refCode !== undefined) {
     const code = normalizeRefCode(input.refCode);
     if (!REF_CODE_RE.test(code)) {

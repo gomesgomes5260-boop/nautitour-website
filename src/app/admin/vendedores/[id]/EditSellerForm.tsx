@@ -29,12 +29,19 @@ export default function EditSellerForm({
   seller,
   agencies,
   isOwner,
+  canGrantPickup = false,
   pendingNetoRequest,
 }: {
   seller: SellerForEdit;
   agencies: Array<{ id: string; full_name: string }>;
   /** Owner muda o neto direto; operador só abre solicitação. */
   isOwner: boolean;
+  /**
+   * Pode AUTORIZAR pickup em outros (regra 28/dez): owner, ou operador que é
+   * ele próprio autorizado. Pra quem não pode, o toggle nem aparece (e o
+   * servidor também barra).
+   */
+  canGrantPickup?: boolean;
   pendingNetoRequest: {
     requestedNetoCents: number;
     requestedByName: string;
@@ -71,7 +78,9 @@ export default function EditSellerForm({
         pixKey: pixKey || null,
         refCode: refCode.trim() ? refCode : undefined,
         canOwe,
-        canRequestPickup,
+        // Só quem pode autorizar envia a chave — pros demais nem vai no
+        // payload (o servidor barraria de qualquer jeito).
+        canRequestPickup: canGrantPickup ? canRequestPickup : undefined,
         // Role só vai quando o owner mudou (operador nem vê o seletor).
         role: isOwner && role !== seller.role ? role : undefined,
       });
@@ -238,23 +247,26 @@ export default function EditSellerForm({
             </span>
           </label>
         </div>
-        <div className="md:col-span-2">
-          <label className="flex items-start gap-2 text-sm text-[var(--color-charcoal-900)]">
-            <input
-              type="checkbox"
-              checked={canRequestPickup}
-              onChange={(e) => setCanRequestPickup(e.target.checked)}
-              className="mt-0.5"
-            />
-            <span>
-              <span className="font-semibold">Pode solicitar pega (pickup)</span>
-              <span className="block text-[11px] text-[var(--color-charcoal-400)] mt-0.5">
-                Libera o campo de pega/pickup nas pousadas nas vendas deste
-                vendedor. Desligado (padrão), ele não consegue pedir transfer.
+        {canGrantPickup && (
+          <div className="md:col-span-2">
+            <label className="flex items-start gap-2 text-sm text-[var(--color-charcoal-900)]">
+              <input
+                type="checkbox"
+                checked={canRequestPickup}
+                onChange={(e) => setCanRequestPickup(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>
+                <span className="font-semibold">Pode solicitar pega (pickup)</span>
+                <span className="block text-[11px] text-[var(--color-charcoal-400)] mt-0.5">
+                  Libera o campo de pega/pickup nas pousadas nas vendas deste
+                  vendedor — e deixa ele autorizar outros. Desligado (padrão),
+                  ele não consegue pedir transfer.
+                </span>
               </span>
-            </span>
-          </label>
-        </div>
+            </label>
+          </div>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-3 mt-6 pt-4 border-t border-[var(--color-charcoal-100)]">
