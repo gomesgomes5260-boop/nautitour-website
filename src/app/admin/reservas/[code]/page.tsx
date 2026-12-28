@@ -8,6 +8,7 @@ import RefundButton from './RefundButton';
 import ResendEmailButton from './ResendEmailButton';
 import RegisterStorePaymentButton from './RegisterStorePaymentButton';
 import MarkBoardedButton from './MarkBoardedButton';
+import UndoBoardingButton from './UndoBoardingButton';
 import { getAdminLabels } from '@/lib/admin-directory';
 import { paymentSummary, paymentSummaryApplies } from '@/lib/payment-summary';
 
@@ -225,6 +226,8 @@ export default async function AdminBookingDetailPage({
   // Embarque manual direto do detalhe (QR não escaneado): só reserva
   // confirmada e ainda sem check-in — mesma action do scanner/manifesto.
   const canMarkBoarded = b.status === 'confirmed' && !b.checked_in_at;
+  // Desfazer embarque marcado por engano (28/dez) — reserva volta a confirmada.
+  const canUndoBoarding = b.status === 'completed';
   const canResendEmail = b.status === 'confirmed';
 
   return (
@@ -484,6 +487,7 @@ export default async function AdminBookingDetailPage({
                 />
               )}
               {canMarkBoarded && <MarkBoardedButton bookingCode={b.booking_code} />}
+              {canUndoBoarding && <UndoBoardingButton bookingCode={b.booking_code} />}
               {canResendEmail && <ResendEmailButton bookingCode={b.booking_code} />}
               {isCancellable && (
                 <CancelButton bookingCode={b.booking_code} isPaid={hasPaidPayment} />
@@ -494,7 +498,7 @@ export default async function AdminBookingDetailPage({
                   totalPaidCents={totalPaidCents}
                 />
               )}
-              {!isCancellable && !canRefund && !canResendEmail && !canRegisterPayment && !canMarkBoarded && (
+              {!isCancellable && !canRefund && !canResendEmail && !canRegisterPayment && !canMarkBoarded && !canUndoBoarding && (
                 <p className="text-sm text-[var(--color-charcoal-500)]">
                   Nenhuma ação disponível neste estado.
                 </p>

@@ -28,20 +28,28 @@ export default async function VendedorLayout({
   if (!user) redirect('/vendedor/entrar');
 
   const seller = await getSellerForUser(user.id);
+  let sailorOnly = false;
   if (!seller) {
     // NUNCA redirecionar pra '/': no subdomínio vendedor.nautitour.com.br a
     // raiz reescreve de volta pra /vendedor e vira loop infinito
     // (ERR_TOO_MANY_REDIRECTS). Admin/operador sem perfil de vendedor USA o
     // hub normalmente (as ferramentas da equipe ficam no bento do Início);
-    // quem não é vendedor nem staff cai na tela de entrada com o aviso.
-    const { isAdminUser } = await import('@/lib/admin');
-    if (!(await isAdminUser(user.id))) redirect('/vendedor/entrar');
+    // marinheiro (role sailor) entra SÓ pro scanner; quem não é nada disso
+    // cai na tela de entrada com o aviso.
+    const { isAdminUser, isSailorUser } = await import('@/lib/admin');
+    if (!(await isAdminUser(user.id))) {
+      if (await isSailorUser(user.id)) {
+        sailorOnly = true;
+      } else {
+        redirect('/vendedor/entrar');
+      }
+    }
   }
 
   return (
     <div className="min-h-screen bg-[#EFEFED] text-[#141414]">
       <main className="mx-auto w-full max-w-[430px] px-4 pb-28 pt-5">{children}</main>
-      <VendorTabBar />
+      <VendorTabBar sailorOnly={sailorOnly} />
     </div>
   );
 }
