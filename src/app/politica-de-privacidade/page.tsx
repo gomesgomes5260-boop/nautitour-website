@@ -78,6 +78,16 @@ export default function PrivacidadePage() {
           execução de contrato).
         </li>
         <li>
+          <strong>Medição de links de indicação</strong>: ao acessar um link
+          de vendedor parceiro (endereços /v/), gravamos um identificador
+          aleatório no seu navegador (válido por 1 ano) e uma versão
+          embaralhada e irreversível do seu endereço IP, apenas para contar
+          acessos, distinguir visitas repetidas e prevenir fraude na
+          atribuição de vendas. Não armazenamos o IP original e esses dados
+          não são combinados com seu nome ou cadastro. Base legal: legítimo
+          interesse (art. 7º, IX da LGPD).
+        </li>
+        <li>
           <strong>Analíticos</strong>: Google Analytics 4 e Microsoft Clarity.
           Coletam métricas agregadas e anônimas (IP anonimizado) para
           entendermos como melhorar o site. Só carregam se você der
