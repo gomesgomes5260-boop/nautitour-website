@@ -35,6 +35,15 @@ export async function GET(
         path: '/',
         sameSite: 'lax',
       });
+      // Métrica de acessos ao link (pedido do dono 28/dez) — best-effort,
+      // nunca atrasa nem quebra o redirect. Só código + hora, sem PII.
+      await createAdminClient()
+        .from('seller_link_clicks')
+        .insert({ ref_code: normalized, seller_id: data.id })
+        .then(
+          () => undefined,
+          (e) => console.error('[v/ref] click log', e)
+        );
     }
   }
   return res;
