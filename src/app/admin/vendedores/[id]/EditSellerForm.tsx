@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { updateSellerAction } from '../actions';
 import { buildSellerLink } from '@/lib/seller-ref';
+import Toggle from '@/components/vendedor/Toggle';
 
 const inputClass =
   'w-full border border-[var(--color-charcoal-200)] rounded-lg px-3 py-2 text-sm text-[var(--color-charcoal-900)] focus:outline-none focus:border-[var(--color-red-600)] focus:ring-2 focus:ring-[var(--color-red-100)] transition-colors';
@@ -227,44 +228,23 @@ export default function EditSellerForm({
             “indisponível”.
           </p>
         </div>
+        {/* Permissões em TOGGLE estilo iPhone (regra do dono 28/dez). */}
         <div className="md:col-span-2">
-          <label className="flex items-start gap-2 text-sm text-[var(--color-charcoal-900)]">
-            <input
-              type="checkbox"
-              checked={canOwe}
-              onChange={(e) => setCanOwe(e.target.checked)}
-              className="mt-0.5"
-            />
-            <span>
-              <span className="font-semibold">Pode ficar devendo</span>
-              <span className="block text-[11px] text-[var(--color-charcoal-400)] mt-0.5">
-                Nas vendas com cobrança online (PIX agora / link), o vendedor
-                pode receber na mão <strong>acima da comissão</strong> dele — a
-                diferença entra como dívida com a loja no 1º check-in (acerto
-                em Comissões). Desligado, a parte na mão é limitada à
-                comissão.
-              </span>
-            </span>
-          </label>
+          <Toggle
+            checked={canOwe}
+            onChange={setCanOwe}
+            label="Pode ficar devendo"
+            description="Pode receber na mão acima da comissão dele — a diferença entra como dívida com a loja no 1º check-in (acerto em Devedores). Desligado, a parte na mão é limitada à comissão."
+          />
         </div>
         {canGrantPickup && (
           <div className="md:col-span-2">
-            <label className="flex items-start gap-2 text-sm text-[var(--color-charcoal-900)]">
-              <input
-                type="checkbox"
-                checked={canRequestPickup}
-                onChange={(e) => setCanRequestPickup(e.target.checked)}
-                className="mt-0.5"
-              />
-              <span>
-                <span className="font-semibold">Pode solicitar pega (pickup)</span>
-                <span className="block text-[11px] text-[var(--color-charcoal-400)] mt-0.5">
-                  Libera o campo de pega/pickup nas pousadas nas vendas deste
-                  vendedor — e deixa ele autorizar outros. Desligado (padrão),
-                  ele não consegue pedir transfer.
-                </span>
-              </span>
-            </label>
+            <Toggle
+              checked={canRequestPickup}
+              onChange={setCanRequestPickup}
+              label="Pode solicitar pega (pickup)"
+              description="Libera o campo de pega/pickup nas pousadas nas vendas deste vendedor — e deixa ele autorizar outros. Desligado (padrão), ele não consegue pedir transfer."
+            />
           </div>
         )}
       </div>
