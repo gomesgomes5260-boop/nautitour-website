@@ -57,13 +57,16 @@ export function buildGroupMessage(b: {
   if (b.childCount > 0) parts.push(`${b.childCount} meia${b.childCount === 1 ? '' : 's'}`);
   if (b.freeCount > 0) parts.push(`${b.freeCount} grátis`);
 
-  // Formato aprovado pelo dono (29/dez): sem emoji, sem data — só horário.
+  // Formato aprovado pelo dono (29/dez, com os ajustes dele): sem emoji,
+  // sem data — PAX antes do horário, linha em branco antes do total e o
+  // código da reserva sem a palavra "Reserva".
   return (
     `*${b.customerName}*\n` +
-    `Horário: ${fmtHour(b.departureAt)}\n` +
     `${pax} PAX (${parts.join(', ')})\n` +
+    `Horário: ${fmtHour(b.departureAt)}\n` +
+    `\n` +
     `Total ${fmtBRL(b.totalCents)} | Sinal ${fmtBRL(b.paidCents)} | Resta ${fmtBRL(b.dueCents)}\n` +
-    `Reserva ${b.bookingCode} | Vendedor: ${b.sellerName ?? 'Site'}`
+    `${b.bookingCode} | Vendedor: ${b.sellerName ?? 'Site'}`
   );
 }
 

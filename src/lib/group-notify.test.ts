@@ -41,10 +41,11 @@ describe('buildGroupMessage', () => {
     });
     expect(msg).toBe(
       '*Ana Souza Lima*\n' +
-        'Horário: 9h30\n' +
         '6 PAX (3 inteiras, 2 meias, 1 grátis)\n' +
+        'Horário: 9h30\n' +
+        '\n' +
         'Total R$ 280 | Sinal R$ 140 | Resta R$ 140\n' +
-        'Reserva NTT-ABC123 | Vendedor: Gabriel'
+        'NTT-ABC123 | Vendedor: Gabriel'
     );
   });
 
