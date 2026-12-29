@@ -220,5 +220,17 @@ export async function createSellerBookingAction(
     console.error('[createSellerBookingAction] whatsapp', err);
   }
 
+  // Grupo da equipe (29/dez): venda manual já nasce confirmada — se o
+  // passeio é HOJE, cai no grupo direto. No modo pix quem avisa é o webhook
+  // na confirmação do pagamento. No-op sem OPENWA_GROUP_ID.
+  if (chargeMode !== 'pix') {
+    try {
+      const { notifyIfTripIsToday } = await import('@/lib/group-notify');
+      await notifyIfTripIsToday(row.booking_id);
+    } catch (err) {
+      console.error('[createSellerBookingAction] group notify', err);
+    }
+  }
+
   return { ok: true, bookingCode: row.booking_code, totalCents: row.total_cents };
 }

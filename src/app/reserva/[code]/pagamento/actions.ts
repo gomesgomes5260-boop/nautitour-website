@@ -364,6 +364,9 @@ export async function createCardForBookingAction(input: {
         await sendBookingConfirmationFor(admin, booking.id).catch((e) =>
           console.error('[createCardForBookingAction] email send failed', e)
         );
+        // Grupo da equipe (29/dez): compra no dia pro mesmo dia cai direto.
+        const { notifyIfTripIsToday } = await import('@/lib/group-notify');
+        await notifyIfTripIsToday(booking.id);
       }
       return { ok: true, status: 'paid', bookingCode: booking.booking_code };
     }

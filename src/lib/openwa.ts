@@ -90,10 +90,21 @@ export async function sendWhatsAppText(
   rawPhone: string | null | undefined,
   content: string
 ): Promise<boolean> {
-  const config = getConfig();
-  if (!config) return false;
   const to = waChatId(rawPhone);
   if (!to) return false;
+  return sendWhatsAppToChat(to, content);
+}
+
+/**
+ * Envia pra um chatId JÁ RESOLVIDO (ex.: grupo `...@g.us`) — sem a
+ * normalização de telefone. Mesmo contrato best-effort do sendWhatsAppText.
+ */
+export async function sendWhatsAppToChat(
+  to: string,
+  content: string
+): Promise<boolean> {
+  const config = getConfig();
+  if (!config) return false;
 
   try {
     const controller = new AbortController();
