@@ -225,6 +225,7 @@ export type Database = {
           customer_id: string
           discount_cents: number
           expires_at: string | null
+          group_notified_at: string | null
           id: string
           manual_payment_method: string | null
           needs_pickup: boolean
@@ -257,6 +258,7 @@ export type Database = {
           customer_id: string
           discount_cents?: number
           expires_at?: string | null
+          group_notified_at?: string | null
           id?: string
           manual_payment_method?: string | null
           needs_pickup?: boolean
@@ -288,6 +290,7 @@ export type Database = {
           customer_id?: string
           discount_cents?: number
           expires_at?: string | null
+          group_notified_at?: string | null
           id?: string
           manual_payment_method?: string | null
           needs_pickup?: boolean
@@ -1723,6 +1726,7 @@ export type Database = {
         }[]
       }
       is_admin: { Args: { p_user_id: string }; Returns: boolean }
+      is_sailor: { Args: { p_user_id: string }; Returns: boolean }
       is_seller: { Args: { p_user_id: string }; Returns: boolean }
       mark_booking_payment_failed: {
         Args: {

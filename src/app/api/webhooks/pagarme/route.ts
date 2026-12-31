@@ -131,6 +131,10 @@ export async function POST(request: Request) {
         await sendBookingConfirmationFor(admin, bookingId).catch((e) =>
           console.error('[pagarme webhook] email send failed', e)
         );
+        // Grupo da equipe (29/dez): compra no dia pro MESMO dia cai no
+        // grupo na hora do pagamento. No-op sem OPENWA_GROUP_ID.
+        const { notifyIfTripIsToday } = await import('@/lib/group-notify');
+        await notifyIfTripIsToday(bookingId);
       }
     } else {
       const status = event.type === 'charge.refunded' ? 'refunded' : 'failed';
